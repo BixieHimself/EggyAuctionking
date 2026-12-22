@@ -35,6 +35,8 @@ public class MainActivity extends Activity {
         if (requestCode == 9001) {
             boolean granted = resultCode == RESULT_OK && data != null;
             com.pixelsight.ai.AiPermissions.markScreenCaptureGranted(this, granted);
+            if (granted) com.pixelsight.shell.AiCaptureService.start(this, resultCode, data);
+            else com.pixelsight.shell.AiCaptureService.stop(this);
         }
     }
 }

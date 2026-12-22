@@ -5,6 +5,9 @@ on:
     branches: [ master, main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -62,11 +65,39 @@ jobs:
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/EggyAuctionking.apk
           ls -lh dist/EggyAuctionking.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs dist/EggyAuctionking.apk | head -6
 
       - name: Upload APK artifact
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: EggyAuctionking-release
-          path: PixelSight/dist/EggyAuctionking.apk
+          path: dist/EggyAuctionking.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish APK to GitHub Release
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: build-${{ github.run_number }}
+        run: |
+          APK="PixelSight/dist/EggyAuctionking.apk"
+          SIZE=$(stat -c%s "$APK")
+          RELEASE_ID=$(curl -sS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases" \
+            -d "{\"tag_name\":\"$TAG\",\"name\":\"EggyAuctionking $TAG\",\"body\":\"正式版 APK（Gradle + Chaquopy 内嵌 Python 3.10，arm64-v8a），构建号 ${{ github.run_number }}\",\"draft\":false,\"prerelease\":false}" \
+            | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('id',''))")
+          echo "release_id=$RELEASE_ID"
+          test -n "$RELEASE_ID"
+          UPLOAD="https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?name=EggyAuctionking.apk"
+          curl -sS --fail --retry 3 -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            -H "Content-Length: $SIZE" \
+            --data-binary "@$APK" \
+            "$UPLOAD" | python3 -c "import sys,json; d=json.load(sys.stdin); print('asset:', d.get('name'), d.get('size'), d.get('browser_download_url'))"
+          echo "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/EggyAuctionking.apk" >> "$GITHUB_STEP_SUMMARY"
