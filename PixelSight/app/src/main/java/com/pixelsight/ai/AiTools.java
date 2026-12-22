@@ -159,7 +159,6 @@ public class AiTools {
 
             JSONObject searchProps = new JSONObject();
             searchProps.put("query", prop("string", "联网搜索关键词，1–1000 字"));
-            searchProps.put("provider", prop("string", "可选搜索 provider，如 exa、tavily、firecrawl、parallel、tinyfish；省略则自动选择可用 provider"));
 
             addTool(arr, "snapshot", "读取当前游戏画面：返回当前页、可识别组件列表与状态。悬浮窗打开时会挂起。", objSchema(new String[0], pageProp));
             addTool(arr, "screenshot", "截当前屏一帧作为图片回传给模型原生看图，据图判断坐标后可再调 touch；不向对话索取截图。", objSchema(new String[0], new JSONObject()));
@@ -169,12 +168,13 @@ public class AiTools {
             addTool(arr, "screen_nodes",
                     "读取当前界面无障碍控件树，返回节点数与精简节点列表（ref/类型/文字/边界/中心点/可点击）；节点 ref 可用于 touch 的 ref1/ref2 取控件中心，避免猜像素。",
                     objSchema(new String[0], nodesProps));
-            // read_map：读当前地图名/房间号/玩法与品质上限。与 snapshot（画面页与组件）、
-            // screen_nodes（控件树）分工不同：本工具读房间表与本局缓存的房间号，不碰画面，可随时调用
+            // read_map：读当前地图名/房间号/玩法与品质上限。先识「地图名」再查房间真值表：
+            // 优先传 name（screenshot 看左上绿框文字），内嵌识图引擎可用时自动 OCR；room_id 仅作已知兜底
             JSONObject mapProps = new JSONObject();
-            mapProps.put("room_id", prop("integer", "可选，房间号 999/1000/1001-1008；可传房间号指定或纠正当前地图，不传则读当前缓存"));
+            mapProps.put("name", prop("string", "推荐传，本局画面左上角绿框「地图名」的文字（先用 screenshot 看图读出）；只认 1001-1008 中文名，查不到/多义返回 ok=false"));
+            mapProps.put("room_id", prop("integer", "可选兜底，已确认的房间号 999/1000/1001-1008；未传 name 时按此直查"));
             addTool(arr, "read_map",
-                    "读取当前地图名、房间号、玩法与该地图品质上限（六档品质上限/权重/藏品总数区间）；结果缓存供 game_start 被动事件附带，避免凭地图名猜。不碰画面，可随时调用。",
+                    "读取当前地图名、房间号、玩法与该地图品质上限（六档品质上限/权重/藏品总数区间）；用 name（地图名文字，screenshot 看左上绿框读出）查房间真值表，内嵌识图引擎可用时自动 OCR 无需传参，绝不凭地图名猜房间号。",
                     objSchema(new String[0], mapProps));
             addTool(arr, "read", "按语义名读取当前画面组件并 OCR 出文字。", objSchema(new String[]{"name"}, nameProp));
             addTool(arr, "click", "按语义名点击画面上的组件（红框/蓝框）。", objSchema(new String[]{"name"}, clickProps));
@@ -209,7 +209,7 @@ public class AiTools {
             // actionPhrase 分支保留，仅供兜底。
             addTool(arr, "start_monitor", "把耗时工具放到后台运行并立即返回 task_id，AI 可以继续做其他事，之后用 check_monitor 查询。", objSchema(new String[]{"tool", "args", "note"}, monitorProps));
             addTool(arr, "check_monitor", "查询后台任务状态；完成后返回结果。", objSchema(new String[]{"task_id"}, checkProps));
-            addTool(arr, "web_search", "通过 OpenCode 服务端成熟搜索 provider（Exa、Tavily 等）联网搜索并返回标题、链接和摘要；悬浮窗打开时也允许立即执行。", objSchema(new String[]{"query"}, searchProps));
+            addTool(arr, "web_search", "免费联网搜索（内置 DuckDuckGo，无需任何密钥），返回标题、链接和摘要；悬浮窗打开时也允许立即执行。", objSchema(new String[]{"query"}, searchProps));
         } catch (Throwable ignored) {}
         return arr;
     }
@@ -597,11 +597,13 @@ public class AiTools {
                 String roomSource = room.optString("source", "");
                 if ("ocr".equals(roomSource)) {
                     sb.append("\n地图来源：本局画面左上绿框「地图名」OCR 识别后查房间真值表");
+                } else if ("vision".equals(roomSource)) {
+                    sb.append("\n地图来源：AI 识图读左上绿框「地图名」后查房间真值表");
                 } else if (roomSource != null && !roomSource.trim().isEmpty()) {
-                    sb.append("\n地图来源：由 read_map 主动指定（非本局画面 OCR 识别），如需更正可再调 read_map");
+                    sb.append("\n地图来源：由 read_map 主动指定（非本局画面识别），如需更正可再调 read_map");
                 }
             } else {
-                sb.append("\n当前地图未知，可主动调用 read_map 指定房间号");
+                sb.append("\n当前地图未知，可先 screenshot 看左上绿框「地图名」再调 read_map（传 name）");
             }
         } catch (Throwable ignored) {
             // 渲染异常不影响正文

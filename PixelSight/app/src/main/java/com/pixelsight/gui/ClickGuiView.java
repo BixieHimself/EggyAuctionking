@@ -5,9 +5,13 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
@@ -37,6 +41,10 @@ import com.pixelsight.ai.AiTools;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import com.pixelsight.gui.theme.Accents;
 import com.pixelsight.gui.theme.Appearance;
 import com.pixelsight.gui.live.LiveLooks;
@@ -81,6 +89,11 @@ public class ClickGuiView extends View {
 
     private Paint paint, iconPaint, glassHighlightPaint, spinnerPaint;
     private ScaledTextPaint textPaint;   // 锁定字号需要具体类型
+    // 登录头像缓存：异步下载后供左下角绘制。
+    private Paint avatarPaint;
+    private static volatile Bitmap loginAvatarBitmap;
+    private static volatile String loginAvatarUrl = "";
+    private static volatile boolean loginAvatarFetching = false;
     private RectF panelRect, sidebarRect, searchRect, langRect, fullScreenHitbox, gearHitbox, miniHitbox;
     public boolean isVisible = false;
 
@@ -820,7 +833,6 @@ public class ClickGuiView extends View {
         aiAccess.settings.add(new TextField("Key", "密钥", AIConfig.apiKey, true, "Enter API key", "输入 API 密钥"));
         aiAccess.settings.add(new ModelSelector("Model", "选择模型"));
         aiAccess.settings.add(new TextField("Rate", "一分钟并发数限制", String.valueOf(AIConfig.rpm), false, true, "0 = unlimited", "0 = 不限制"));
-        aiAccess.settings.add(new TextField("SearchKey", "搜索密钥", AIConfig.searchKey, true, "Exa / Tavily API key", "联网搜索密钥（Exa 或 Tavily），用于 AI 联网搜索"));
         allModules.add(aiAccess);
 
         Module aiPerm = new Module("AIPermissions", "AI 权限", "Overlay, accessibility and screen capture.", "悬浮窗、无障碍与屏幕录制权限", 2, true);
@@ -962,6 +974,7 @@ public class ClickGuiView extends View {
     }
 
     private void switchCategory(int index) {
+        if (isMini && index != 0) return;   // 小窗锁定：只允许 AI 页，侧栏/快捷入口不得切到渲染/设置
         currentCategoryIndex = index; scrollY = 0f;
         if (appearanceOpen || appearanceAnim > 0f) { appearanceOpen = false; appearanceAnim = 0f; appBackPressed = false; }
         if (index == 0) {
@@ -1596,17 +1609,63 @@ public class ClickGuiView extends View {
 
     private void drawBottomStatus(Canvas canvas) {
         float bY = panelRect.bottom - 45f;
-        // 芯片图标代替字母头像：只画一枚 Phosphor cpu（参考 KitIcons 的原路径），不再有蓝色圆底。
-        KitToolGlyph.draw(canvas, iconPaint, "cpu", sidebarRect.left + 45f, bY, 30f, colorTextMain);
-        iconPaint.setStyle(Paint.Style.STROKE); iconPaint.setStrokeWidth(u(3.5f));
+        // 左下角显示登录用户：头像（无网络图时回退首字圆底）+ 用户名。
+        String uname = PanelAuthView.loginUname;
+        String face = PanelAuthView.loginFace;
+        if (uname == null || uname.trim().isEmpty()) uname = "EggyAuctionking";
+        if (face == null) face = "";
+        float ax = sidebarRect.left + 45f, ay = bY, ar = 16f;
+        if (!face.isEmpty() && !face.equals(loginAvatarUrl)) fetchLoginAvatar(face);
+        Bitmap bmp = loginAvatarBitmap;
+        if (avatarPaint == null) avatarPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        if (bmp != null && !bmp.isRecycled()) {
+            BitmapShader bs = new BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            Matrix mx = new Matrix();
+            mx.setScale(2f * ar / bmp.getWidth(), 2f * ar / bmp.getHeight());
+            mx.postTranslate(ax - ar, ay - ar);
+            bs.setLocalMatrix(mx);
+            avatarPaint.setShader(bs);
+            canvas.drawCircle(ax, ay, ar, avatarPaint);
+            avatarPaint.setShader(null);
+        } else {
+            avatarPaint.setColor(accentColor());
+            canvas.drawCircle(ax, ay, ar, avatarPaint);
+            String initial = uname.substring(0, 1).toUpperCase();
+            textPaint.setColor(Color.WHITE); textPaint.setTextSize(18f); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            Paint.FontMetrics ifm = textPaint.getFontMetrics();
+            canvas.drawText(initial, ax - textPaint.measureText(initial) / 2f, ay - (ifm.descent + ifm.ascent) / 2f, textPaint);
+            textPaint.setTypeface(Typeface.DEFAULT);
+        }
 
-        textPaint.setColor(colorTextMain); textPaint.setTextSize(20f);
+        textPaint.setColor(colorTextMain); textPaint.setTextSize(22f);
         float userMax = Math.max(40f, sidebarRect.right - (sidebarRect.left + 75f) - 8f);
-        float uw = textPaint.measureText("EggyAuctionking");
-        if (uw > userMax) textPaint.setTextSize(20f * userMax / uw);
-        canvas.drawText("EggyAuctionking", sidebarRect.left + 75f, bY - 4f, textPaint);
-        textPaint.setColor(colorTextSub); textPaint.setTextSize(14f); canvas.drawText(t("Admin User", "管理员用户"), sidebarRect.left + 75f, bY + 15f, textPaint);
+        float uw = textPaint.measureText(uname);
+        if (uw > userMax) textPaint.setTextSize(22f * userMax / uw);
+        Paint.FontMetrics tfm = textPaint.getFontMetrics();
+        canvas.drawText(uname, sidebarRect.left + 75f, bY - (tfm.descent + tfm.ascent) / 2f, textPaint);
+    }
 
+    /** 头像异步下载：成功后缓存 bitmap 并刷新画布；同一 URL 只取一次。 */
+    private static void fetchLoginAvatar(String url) {
+        if (loginAvatarFetching) return;
+        loginAvatarFetching = true;
+        final String fUrl = url;
+        new Thread(() -> {
+            Bitmap bmp = null;
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(fUrl).openConnection();
+                c.setConnectTimeout(5000); c.setReadTimeout(10000);
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 12)");
+                c.setRequestProperty("Referer", "https://www.bilibili.com/");
+                InputStream in = c.getInputStream();
+                bmp = BitmapFactory.decodeStream(in);
+                in.close();
+            } catch (Throwable ignored) {}
+            loginAvatarBitmap = bmp;
+            loginAvatarUrl = fUrl;
+            loginAvatarFetching = false;
+            if (bmp != null && instance != null) instance.postInvalidate();
+        }, "login-avatar").start();
     }
 
     private void drawModules(Canvas canvas) {
@@ -4985,9 +5044,6 @@ public class ClickGuiView extends View {
                         if ("Key".equals(field.nameEn)) {
                             field.value = value;
                             AIConfig.setApiKey(value);
-                        } else if ("SearchKey".equals(field.nameEn)) {
-                            field.value = value;
-                            AIConfig.setSearchKey(value);
                         } else {
                             AIConfig.setApiUrl(value);
                             field.value = AIConfig.apiUrl + (AIConfig.apiAutoV1Disabled ? "#" : "");

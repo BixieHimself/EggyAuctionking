@@ -37,7 +37,7 @@ public final class AiPrompt {
         sb.append("- 标准循环：观察/读取真实状态（snapshot 读当前页与组件状态、read 按语义名读文字、grid_cells、read_grid_count 读格子总数、open_bid_history、view_intel_history 等）→ 等待被动输入（choice_cards 情报卡、intel_revealed 情报揭晓、grid_queried 格子自动查询结果、game_start 开局、game_end 结算）→ 据事件附带文字自主决策并执行（info_decide、inspect_cell、bid_price、confirm_bid、give_up_bid、click 按语义名点组件、input_text 输入文字等）→ 检查结果 → 继续下一步；不以对话中断链路。\n");
         sb.append("- 工具分两类：观察类与本地累积类（snapshot、read、grid_cells、read_grid_count、open_bid_history、view_intel_history、inspect_cell 等）可自行决定时机主动调用；时机依赖画面的能力（情报卡、现场情报抓取、格子自动查询等）一律不主动轮询、不盲调，只等事件推达。\n");
         sb.append("- 一般先用语义工具（click、input_text、info_decide、grid_cells 等），仅语义名缺失或语义工具无法触达、需要自由坐标兜底时才用 touch。\n");
-        sb.append("- read_map 可随时主动调用，读当前房间号/地图名/玩法与六档品质上限、权重、藏品总数区间（不碰画面），房间号未知或需纠正时传 room_id 指定；game_start 事件会先按本局画面左上绿框「地图名」OCR 出的活文字查房间真值表，再附带同一份当前地图与品质上限，OCR 不可用时才由已指定缓存/主动工具兜底。\n");
+        sb.append("- read_map 读当前房间号/地图名/玩法与六档品质上限、权重、藏品总数区间；调用时优先传 name=本局画面左上角绿框「地图名」的文字（先用 screenshot 看图读字，无需房间号），内嵌识图引擎可用时 read_map 会自动 OCR 无需传参，已确认房间号时才传 room_id 直查；查不到/多义会返回 ok=false，绝不猜房间号。game_start 事件也按左上绿框「地图名」活文字查房间真值表后附带当前地图与品质上限。\n");
         sb.append("- 地图与品质上限一律以 read_map 结果或事件附带为准，不凭记忆或地图名猜；缓存不等于当前画面，同一局内上限未变时可复用已读到的结果。\n");
         sb.append("- 需要按画面位置判断时先 screenshot 拿到当前屏图片，据图判断坐标后再 touch；touch 坐标为屏幕物理像素，与格子行列不同层。\n");
         sb.append("- screen_nodes 返回当前界面控件树（ref/边界/文字/节点数），touch 可用 ref1/ref2 取控件中心点，像素与控件可混用；有控件时按 ref 定位优先于猜像素。\n");
@@ -54,7 +54,7 @@ public final class AiPrompt {
         sb.append("- 验宝、出价历史等能直接读取的就直接读取并分析；读取与判断不经过对话通道（不索取口述、截图或选择）。\n");
         sb.append("- 互不依赖的工具可同一轮并行；有依赖时等结果返回再继续。\n");
         sb.append("- 耗时工具用 start_monitor 放后台，再用 check_monitor 查询；后台只放不依赖画面时机的只读类耗时工具，不得嵌套 monitor 或 web_search；没有收到真实完成结果时，只说明正在等待。\n");
-        sb.append("- 需要外部资料时用 web_search；省略 provider 默认用可用 provider（优先 Exa，也可指定 tavily 等）。\n");
+        sb.append("- 需要外部资料时用 web_search；内置免费搜索（DuckDuckGo），无需任何密钥，直接给 query 即可。\n");
         sb.append("- 工具因权限或服务原因失败时，如实说明缺少什么权限或需要开启什么，不要反复重试或换工具蒙混。\n");
         sb.append("\n");
 

@@ -79,6 +79,9 @@ public class PanelAuthView extends FrameLayout {
     private volatile int silentCheckAttempt = 0;
     private volatile boolean enteredMain = false;
 
+    /** 登录用户信息缓存：供悬浮窗左下角头像与用户名显示（进程内 + prefs 持久化）。 */
+    public static volatile String loginUid = "", loginUname = "", loginFace = "";
+
     private volatile String loginHtml = null;
     private volatile String captchaHtml = null;
     private volatile boolean loginPageLoaded = false;
@@ -112,6 +115,12 @@ public class PanelAuthView extends FrameLayout {
     public PanelAuthView(Context ctx) {
         super(ctx);
         BiliAuth.init(ctx);
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences("pixelsight_ai", Context.MODE_PRIVATE);
+            loginUid = sp.getString("login.uid", "");
+            loginUname = sp.getString("login.uname", "");
+            loginFace = sp.getString("login.face", "");
+        } catch (Throwable ignored) {}
         setBackgroundColor(Color.TRANSPARENT);
         setWillNotDraw(true);
         setClickable(false);
@@ -1037,11 +1046,29 @@ public class PanelAuthView extends FrameLayout {
         main.post(() -> {
             if (!alive || gen != flowGen) return;
             String st = res.optString("state", "error");
+            if ("next".equals(st) || "need_activate".equals(st)) cacheLoginUser(res);
             if ("next".equals(st)) state = STATE_NEXT;
             else if ("need_activate".equals(st)) state = STATE_NEED_ACTIVATE;
             else state = STATE_ERROR_CHECK;
             emitState("window.PanelUI&&PanelUI.onCheckResult(" + res.toString() + ")");
         });
+    }
+
+    /** 校验通过后把 uid/uname/face 落到静态字段与 prefs，供悬浮窗左下角直接读取。 */
+    private void cacheLoginUser(JSONObject res) {
+        loginUid = res.optString("uid", loginUid);
+        loginUname = res.optString("uname", loginUname);
+        String face = res.optString("face", loginFace);
+        if (face.startsWith("//")) face = "https:" + face;
+        else if (face.startsWith("http://")) face = "https://" + face.substring(7);
+        loginFace = face;
+        try {
+            SharedPreferences sp = getContext().getSharedPreferences("pixelsight_ai", Context.MODE_PRIVATE);
+            sp.edit().putString("login.uid", loginUid)
+                    .putString("login.uname", loginUname)
+                    .putString("login.face", loginFace)
+                    .apply();
+        } catch (Throwable ignored) {}
     }
 
     private void postCheckError(final int gen, final String message) {

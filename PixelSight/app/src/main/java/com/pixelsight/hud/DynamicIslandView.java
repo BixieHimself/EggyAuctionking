@@ -14,6 +14,7 @@ import android.view.MotionEvent;
 import android.view.View;
 
 import com.pixelsight.gui.ClickGuiView;
+import com.pixelsight.gui.PanelAuthView;
 import com.pixelsight.gui.tool.KitToolGlyph;
 
 import java.util.ArrayList;
@@ -57,6 +58,18 @@ public class DynamicIslandView extends View {
     private static final Pattern AI_MONEY = Pattern.compile(
             "(?i)(¥|￥|\\$|rmb|cny|usd|元|块|角|分|价格|出价|金额|余额|付款|支付|转账|订单|卡号|验证码|密码)");
     private float aiAlpha = 0f;
+
+    /** 品牌字体（青年体风格：assets/fonts/XiMaiTi.ttf），加载失败回退系统粗体。 */
+    private static Typeface brandTf;
+    private static boolean brandTfTried;
+    private static Typeface brandTypeface(Context ctx) {
+        if (!brandTfTried) {
+            brandTfTried = true;
+            try { brandTf = Typeface.createFromAsset(ctx.getAssets(), "fonts/XiMaiTi.ttf"); }
+            catch (Throwable t) { brandTf = null; }
+        }
+        return brandTf != null ? brandTf : Typeface.DEFAULT_BOLD;
+    }
 
     public static Runnable onLongPressListener;
     private boolean isTouchingPill = false;
@@ -259,13 +272,16 @@ public class DynamicIslandView extends View {
             animProgress = targetProgress; if (animProgress > 0) needsUpdate = true;
         }
 
-        float cx = getWidth() / 2f; float top = 30f; 
+        float cx = getWidth() / 2f; float top = 30f;
         float baseWidth = mode == 1 ? 400f : 140f; float baseHeight = mode == 1 ? 55f : 45f;
-        float expandWidth = 460f; 
-        float activeExpandHeight = drawAi ? 115f
+        float expandWidth = 460f;
+        // AI 态胶囊固定尺寸（400×55）：无障碍操作期间不再膨胀一倍，避免遮挡画面。
+        float aiFixedW = 400f; float aiFixedH = 55f;
+        float activeExpandHeight = drawAi ? aiFixedH
                 : (!queue.isEmpty() ? Math.max(1, queue.size()) * 65f + 25f : baseHeight);
 
-        float curW = baseWidth + (expandWidth - baseWidth) * animProgress;
+        float targetW = drawAi ? aiFixedW : expandWidth;
+        float curW = baseWidth + (targetW - baseWidth) * animProgress;
         float curH = baseHeight + (activeExpandHeight - baseHeight) * animProgress;
 
         pillRect.set(cx - curW / 2f, top, cx + curW / 2f, top + curH);
@@ -287,9 +303,15 @@ public class DynamicIslandView extends View {
 
             textPaint.setColor(ClickGuiView.themeTextMain());
             textPaint.setTextSize(19f); textPaint.setAlpha((int) (255 * alpha));
+            textPaint.setTypeface(brandTypeface(getContext()));
+            String uname = PanelAuthView.loginUname;
+            if (uname == null || uname.trim().isEmpty()) uname = "EggyAuctionking";
+            float maxU = pillRect.width() - 120f; if (maxU < 40f) maxU = 40f;
+            float uw = textPaint.measureText(uname);
+            if (uw > maxU) textPaint.setTextSize(19f * maxU / uw);
             Paint.FontMetrics fm = textPaint.getFontMetrics();
             float baseY = pillRect.centerY() - (fm.descent + fm.ascent) / 2f;
-            canvas.drawText("EggyAuctionking", cx - textPaint.measureText("EggyAuctionking") / 2f, baseY, textPaint);
+            canvas.drawText(uname, cx - textPaint.measureText(uname) / 2f, baseY, textPaint);
 
             textPaint.setColor(ClickGuiView.accentColor());
             canvas.drawText(fpsShown > 0 ? fpsShown + " FPS" : "-- FPS", pillRect.right - 95f, baseY, textPaint);
@@ -299,31 +321,28 @@ public class DynamicIslandView extends View {
         // AI 态优先：独占胶囊主体；模块通知在 AI 态结束后才按原逻辑绘制。
         if (drawAi && aiAlpha > 0.01f) {
             float a = Math.min(1f, aiAlpha);
-            float dotX = pillRect.left + 48f;
-            float dotY = pillRect.top + 43f;
+            float dotX = pillRect.left + 40f;
+            float dotY = pillRect.centerY();
             boolean breathing = "running".equals(ai.state) || ai.state.isEmpty();
             float dotAlpha = breathing ? (0.50f + 0.50f * (float) Math.sin(time / 300.0)) : 1f;
             paint.setColor(aiStateColor(ai.state, ClickGuiView.accentColor(), a * dotAlpha));
             canvas.drawCircle(dotX, dotY, 7f, paint);
 
+            // 单行显示：只留主文本，垂直居中；超宽时右侧截断加省略号。
             textPaint.setColor(ClickGuiView.themeTextMain());
             textPaint.setAlpha((int)(255 * a));
-            textPaint.setTextSize(26f);
-            textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            textPaint.setTextSize(22f);
+            textPaint.setTypeface(brandTypeface(getContext()));
             Paint.FontMetrics fm = textPaint.getFontMetrics();
-            canvas.drawText(aiDisplayPhrase(ai.phrase), dotX + 24f, dotY - (fm.descent + fm.ascent) / 2f, textPaint);
-
-            StringBuilder sub = new StringBuilder();
-            if (ai.appName != null && !ai.appName.trim().isEmpty()) sub.append(ai.appName.trim()).append(" · ");
-            if (ai.step > 0) sub.append("第").append(ai.step).append("步").append(" · ");
-            sub.append("用时(").append(aiElapsed(ai.startAt)).append(")");
-            if ("waiting".equals(ai.state)) sub.append(" · 已挂起");
-            else if ("done".equals(ai.state)) sub.append(" · 已完成");
-            else if ("stopped".equals(ai.state)) sub.append(" · 已停止");
-
-            textPaint.setTextSize(18f);
-            textPaint.setTypeface(Typeface.DEFAULT);
-            canvas.drawText(sub.toString(), dotX, pillRect.top + 78f - (fm.descent + fm.ascent) / 2f, textPaint);
+            String phrase = aiDisplayPhrase(ai.phrase);
+            float maxPhraseW = pillRect.right - 24f - (dotX + 24f);
+            if (textPaint.measureText(phrase) > maxPhraseW) {
+                while (phrase.length() > 1 && textPaint.measureText(phrase + "…") > maxPhraseW) {
+                    phrase = phrase.substring(0, phrase.length() - 1);
+                }
+                phrase = phrase + "…";
+            }
+            canvas.drawText(phrase, dotX + 24f, dotY - (fm.descent + fm.ascent) / 2f, textPaint);
             needsUpdate = true;
         }
 

@@ -14,6 +14,8 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -21,12 +23,14 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 正式版（自包含包）的应用内原生工具执行器：不经过任何本地端口 / 127 桥接。
  * 能力来源：
  *  - 无障碍服务（控件树 dumpNodes、同步手势 performTouchSync、原生截屏 takeScreenshotSync、文本输入 setTextByRef）
- *  - 用户配置的搜索密钥（设置 > AI接入 > 搜索密钥，直连 Exa / Tavily）
+ *  - 免费联网搜索（DuckDuckGo HTML 端点，无需任何密钥）
  *  - 包内静态房间真值（assets/rooms/*.json）
  * 纯画面识图类工具（格子矩阵/验宝/情报卡自动读取等）在正式版明确降级报错，由模型用 screenshot + 自身视觉判断。
  */
@@ -638,16 +642,75 @@ public final class AiNativeTools {
         return out.toString();
     }
 
+    // ---------- read_map：先识「地图名」再查房间真值表（不要求 AI 先给房间号） ----------
+
     private static String readMap(JSONObject args) throws Exception {
+        // ① 内嵌识图引擎可用（gradle 完整打包 Chaquopy）时走引擎：OCR 左上绿框「地图名」→ 查表 → 写缓存
+        Context ctx = AiEnv.context();
+        if (ctx != null) {
+            try {
+                String py = AiPython.callTool(ctx, "read_map", args.toString());
+                if (py != null) return py;
+            } catch (Throwable ignored) {}
+        }
+        // ② 引擎不可用：AI 原生识图回填——先 screenshot 看左上绿框「地图名」，把文字作为 name 传入
+        String name = args.optString("name", "").trim();
+        if (name.isEmpty()) name = args.optString("ocr_text", "").trim();
+        if (!name.isEmpty()) return readMapByName(name);
+        // ③ 已知房间号时仍可直查
         int rid = args.optInt("room_id", 0);
-        if (rid <= 0) return err("请传 room_id（999/1000/1001-1008）；正式版不做自动开局识别");
+        if (rid > 0) return readMapBrief(rid, "tool", null);
+        return err("缺地图信息：请先调 screenshot 查看本局画面左上角绿框「地图名」，把看到的文字作为 name 传入（无需房间号）；或已确认房间号时传 room_id。");
+    }
+
+    /** OCR 文本归一化：去空白与常见中英文标点，保留中文名主体（对齐 room_map._norm_ocr）。 */
+    private static String normOcr(String text) {
+        if (text == null) return "";
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (Character.isWhitespace(c) || c == '\u3000') continue;
+            if (":：,，.。、;；!！?？\"'「」『』（）()[]【】-—_/\\|".indexOf(c) >= 0) continue;
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    /** 地图名文字 → 房间真值：对 1001-1008 中文名做包含匹配，唯一命中才返回，绝不猜房间号。 */
+    private static String readMapByName(String ocrText) throws Exception {
+        String norm = normOcr(ocrText);
+        if (norm.isEmpty()) return err("地图名文字为空");
+        ArrayList<String[]> hits = new ArrayList<>();
+        for (String[] row : ROOM_NAMES) {
+            String zh = normOcr(row[1]);
+            if (!zh.isEmpty() && norm.contains(zh)) hits.add(row);
+        }
+        if (hits.isEmpty()) {
+            return err("地图名「" + ocrText + "」未匹配到房间真值表；请重看 screenshot 里左上角绿框文字（只认 1001-1008 中文名）");
+        }
+        if (hits.size() > 1) {
+            StringBuilder cs = new StringBuilder();
+            for (String[] h : hits) {
+                if (cs.length() > 0) cs.append(" / ");
+                cs.append(h[0]).append(" ").append(h[1]);
+            }
+            return err("地图名多义命中，需人工确认：" + cs);
+        }
+        String[] row = hits.get(0);
+        JSONObject out = new JSONObject(readMapBrief(Integer.parseInt(row[0]), "vision", ocrText));
+        if (out.optBoolean("ok", false)) out.put("matched_name", row[1]);
+        return out.toString();
+    }
+
+    private static String readMapBrief(int rid, String source, String ocrText) throws Exception {
         if (rid != 999 && rid != 1000 && (rid < 1001 || rid > 1008)) {
             return err("room_id 不在 999/1000/1001-1008 范围内");
         }
         JSONObject out = new JSONObject();
         out.put("ok", true);
         out.put("room_id", rid);
-        out.put("source", "tool");
+        out.put("source", source);
+        if (ocrText != null && !ocrText.isEmpty()) out.put("ocr_text", ocrText);
         for (String[] row : ROOM_NAMES) {
             if (row[0].equals(String.valueOf(rid))) {
                 out.put("name_zh", row[1]);
@@ -759,28 +822,147 @@ public final class AiNativeTools {
         return out.toString();
     }
 
-    // ---------- 联网搜索：正式版直连 provider（用户自填密钥） ----------
+    // ---------- 联网搜索：免费实现（DuckDuckGo，无需任何密钥） ----------
 
     private static String webSearch(JSONObject args) throws Exception {
         String query = args.optString("query", "").trim();
         if (query.isEmpty() || query.length() > 1000) return err("query 需为 1–1000 字");
-        Context ctx = AiEnv.context();
-        if (ctx == null) return err("应用上下文不可用");
-        SharedPreferences sp = ctx.getSharedPreferences("pixelsight_ai", Context.MODE_PRIVATE);
-        String key = sp.getString("web_search_key", "");
-        key = key == null ? "" : key.trim();
-        String provider = args.optString("provider", "").trim().toLowerCase();
-        if (provider.isEmpty()) {
-            provider = sp.getString("web_search_provider", "exa");
-            provider = provider == null ? "" : provider.trim().toLowerCase();
+        return webSearchDuckDuckGo(query);
+    }
+
+    /** 免费搜索：抓 DuckDuckGo 无 JS 结果页解析标题/链接/摘要；html 端点失败或空结果时回退 lite 端点。 */
+    private static String webSearchDuckDuckGo(String query) throws Exception {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+        headers.put("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
+        String enc = URLEncoder.encode(query, "UTF-8");
+        Exception last = null;
+        try {
+            String html = httpJson("GET", "https://html.duckduckgo.com/html/?q=" + enc, headers, null, 20000);
+            JSONArray results = parseDdgResults(html,
+                    Pattern.compile("<a[^>]*class=\"result__a\"[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", Pattern.DOTALL),
+                    Pattern.compile("class=\"result__snippet\"[^>]*>(.*?)</a>", Pattern.DOTALL));
+            if (results.length() > 0) return ddgOut(query, "duckduckgo", results);
+        } catch (Exception ex) {
+            last = ex;
         }
-        if (provider.isEmpty()) provider = "exa";
-        if (key.isEmpty()) {
-            return err("未配置搜索密钥：请到 设置 > AI接入 > 搜索密钥 填写（Exa 或 Tavily 的 API Key）");
+        try {
+            String html = httpJson("GET", "https://lite.duckduckgo.com/lite/?q=" + enc, headers, null, 20000);
+            JSONArray results = parseDdgResults(html,
+                    Pattern.compile("<a[^>]*class=\"result-link\"[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", Pattern.DOTALL),
+                    Pattern.compile("class=\"result-snippet\"[^>]*>(.*?)</td>", Pattern.DOTALL));
+            if (results.length() > 0) return ddgOut(query, "duckduckgo-lite", results);
+        } catch (Exception ex) {
+            last = ex;
         }
-        if ("tavily".equals(provider)) return webSearchTavily(key, query);
-        if (!"exa".equals(provider)) provider = "exa";
-        return webSearchExa(key, query);
+        if (last != null) return err("免费搜索失败：" + last.getMessage());
+        return ddgOut(query, "duckduckgo", new JSONArray());
+    }
+
+    /** 解析结果页：链接列表按顺序对齐摘要列表，最多 8 条，跳过站内跳转链接。 */
+    private static JSONArray parseDdgResults(String html, Pattern linkPattern, Pattern snippetPattern) {
+        JSONArray results = new JSONArray();
+        ArrayList<String> urls = new ArrayList<>();
+        ArrayList<String> titles = new ArrayList<>();
+        Matcher lm = linkPattern.matcher(html);
+        while (lm.find() && titles.size() < 8) {
+            String u = resolveDdgUrl(lm.group(1));
+            String t = stripHtml(lm.group(2));
+            if (u.startsWith("http") && !t.isEmpty() && !u.contains("duckduckgo.com")) {
+                urls.add(u);
+                titles.add(t);
+            }
+        }
+        if (titles.isEmpty()) return results;
+        Matcher sm = snippetPattern.matcher(html);
+        ArrayList<String> snips = new ArrayList<>();
+        while (sm.find() && snips.size() < titles.size()) snips.add(stripHtml(sm.group(1)));
+        try {
+            for (int i = 0; i < titles.size(); i++) {
+                JSONObject r = new JSONObject();
+                r.put("title", titles.get(i));
+                r.put("url", urls.get(i));
+                r.put("snippet", i < snips.size() ? snips.get(i) : "");
+                results.put(r);
+            }
+        } catch (Throwable ignored) {}
+        return results;
+    }
+
+    /** DuckDuckGo 链接多为 //duckduckgo.com/l/?uddg=<编码后的真实URL> 跳转，解出真实地址。 */
+    private static String resolveDdgUrl(String href) {
+        if (href == null) return "";
+        int i = href.indexOf("uddg=");
+        if (i >= 0) {
+            String u = href.substring(i + 5);
+            int amp = u.indexOf('&');
+            if (amp >= 0) u = u.substring(0, amp);
+            try {
+                return URLDecoder.decode(u, "UTF-8");
+            } catch (Throwable ignored) {
+                return u;
+            }
+        }
+        if (href.startsWith("//")) return "https:" + href;
+        return href;
+    }
+
+    private static String stripHtml(String s) {
+        if (s == null) return "";
+        return decodeEntities(s.replaceAll("(?is)<[^>]*>", " ")).replaceAll("\\s+", " ").trim();
+    }
+
+    /** 覆盖常用命名实体与数字/十六进制实体，够用于搜索结果片段。 */
+    private static String decodeEntities(String s) {
+        if (s.indexOf('&') < 0) return s;
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); ) {
+            char c = s.charAt(i);
+            if (c == '&') {
+                int semi = s.indexOf(';', i);
+                if (semi > i && semi - i <= 10) {
+                    String ent = s.substring(i + 1, semi);
+                    String dec = namedEntity(ent);
+                    if (dec == null && ent.length() > 1 && ent.charAt(0) == '#') {
+                        try {
+                            int cp = ent.charAt(1) == 'x' || ent.charAt(1) == 'X'
+                                    ? Integer.parseInt(ent.substring(2), 16)
+                                    : Integer.parseInt(ent.substring(1));
+                            dec = String.valueOf((char) cp);
+                        } catch (Throwable ignored) {}
+                    }
+                    if (dec != null) {
+                        sb.append(dec);
+                        i = semi + 1;
+                        continue;
+                    }
+                }
+            }
+            sb.append(c);
+            i++;
+        }
+        return sb.toString();
+    }
+
+    private static String namedEntity(String ent) {
+        switch (ent) {
+            case "amp": return "&";
+            case "lt": return "<";
+            case "gt": return ">";
+            case "quot": return "\"";
+            case "apos": return "'";
+            case "nbsp": return " ";
+            default: return null;
+        }
+    }
+
+    private static String ddgOut(String query, String provider, JSONArray results) throws Exception {
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("provider", provider);
+        out.put("query", query);
+        out.put("results", results);
+        return out.toString();
     }
 
     private static String httpJson(String method, String urlStr, Map<String, String> headers, JSONObject body, int readTimeoutMs) throws Exception {
@@ -821,70 +1003,4 @@ public final class AiNativeTools {
         }
     }
 
-    private static String webSearchExa(String key, String query) throws Exception {
-        JSONObject body = new JSONObject();
-        body.put("query", query);
-        body.put("numResults", 8);
-        JSONObject textCfg = new JSONObject();
-        textCfg.put("maxCharacters", 1200);
-        JSONObject contents = new JSONObject();
-        contents.put("text", textCfg);
-        body.put("contents", contents);
-        Map<String, String> headers = new HashMap<>();
-        headers.put("x-api-key", key);
-        headers.put("User-Agent", "EggyAuctionking-Tools");
-        String raw = httpJson("POST", "https://api.exa.ai/search", headers, body, 20000);
-        JSONObject root = new JSONObject(raw);
-        JSONArray rows = root.optJSONArray("results");
-        JSONArray results = new JSONArray();
-        if (rows != null) {
-            for (int i = 0; i < rows.length() && i < 8; i++) {
-                JSONObject item = rows.optJSONObject(i);
-                if (item == null) continue;
-                JSONObject r = new JSONObject();
-                r.put("title", item.optString("title", ""));
-                r.put("url", item.optString("url", ""));
-                r.put("snippet", item.optString("text", ""));
-                String published = item.optString("publishedDate", "");
-                if (!published.isEmpty()) r.put("published", published);
-                results.put(r);
-            }
-        }
-        JSONObject out = new JSONObject();
-        out.put("ok", true);
-        out.put("provider", "exa");
-        out.put("query", query);
-        out.put("results", results);
-        return out.toString();
-    }
-
-    private static String webSearchTavily(String key, String query) throws Exception {
-        JSONObject body = new JSONObject();
-        body.put("api_key", key);
-        body.put("query", query);
-        body.put("max_results", 8);
-        Map<String, String> headers = new HashMap<>();
-        headers.put("User-Agent", "EggyAuctionking-Tools");
-        String raw = httpJson("POST", "https://api.tavily.com/search", headers, body, 20000);
-        JSONObject root = new JSONObject(raw);
-        JSONArray rows = root.optJSONArray("results");
-        JSONArray results = new JSONArray();
-        if (rows != null) {
-            for (int i = 0; i < rows.length() && i < 8; i++) {
-                JSONObject item = rows.optJSONObject(i);
-                if (item == null) continue;
-                JSONObject r = new JSONObject();
-                r.put("title", item.optString("title", ""));
-                r.put("url", item.optString("url", ""));
-                r.put("snippet", item.optString("content", ""));
-                results.put(r);
-            }
-        }
-        JSONObject out = new JSONObject();
-        out.put("ok", true);
-        out.put("provider", "tavily");
-        out.put("query", query);
-        out.put("results", results);
-        return out.toString();
-    }
 }

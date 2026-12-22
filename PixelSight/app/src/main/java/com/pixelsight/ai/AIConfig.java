@@ -29,7 +29,6 @@ public class AIConfig {
     public static final List<String> models = new ArrayList<>();
     public static boolean loadingModels = false;
     public static int rpm = 0; // 每分钟请求上限，0 = 不限制
-    public static String searchKey = ""; // 联网搜索密钥（正式版直连 Exa/Tavily）
     /** true 时不在 URL 末尾自动补全 /v1（用户输入末尾带 # 触发）。 */
     public static boolean apiAutoV1Disabled = false;
 
@@ -85,7 +84,6 @@ public class AIConfig {
             apiKey = prefs.getString("api_key", "");
             model = prefs.getString("model", "");
             rpm = prefs.getInt("rpm", 0);
-            searchKey = prefs.getString("web_search_key", "");
             apiAutoV1Disabled = prefs.getBoolean("api_no_auto_v1", false);
             loaded = true;
         } catch (Throwable ignored) {
@@ -100,7 +98,6 @@ public class AIConfig {
                     .putString("api_key", apiKey)
                     .putString("model", model)
                     .putInt("rpm", rpm)
-                    .putString("web_search_key", searchKey)
                     .putBoolean("api_no_auto_v1", apiAutoV1Disabled)
                     .apply();
         } catch (Throwable ignored) {}
@@ -126,11 +123,6 @@ public class AIConfig {
 
     public static void setRpm(int value) {
         rpm = Math.max(0, Math.min(100000, value));
-        persist();
-    }
-
-    public static void setSearchKey(String value) {
-        searchKey = value == null ? "" : value.trim();
         persist();
     }
 

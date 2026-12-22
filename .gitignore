@@ -11,3 +11,5 @@ PixelSight/tools/**/__pycache__/
 PixelSight/app/src/main/python/**/__pycache__/
 *.iml
 .DS_Store
+
+local.properties
