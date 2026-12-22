@@ -78,6 +78,9 @@ public class ShellActivity extends Activity {
                 return;
             } catch (Throwable t) {
                 Log.e(TAG, "self-contained attach failed", t);
+                // 装配失败不再静默落入预览轮询：正式包连不上 8011，黑屏白字会像“卡死”。
+                setContentView(attachFailed(t));
+                return;
             }
         }
 
@@ -119,6 +122,19 @@ public class ShellActivity extends Activity {
     private TextView emptyBoot() {
         TextView tv = new TextView(this);
         tv.setBackgroundColor(Color.parseColor("#0F1115"));
+        return tv;
+    }
+
+    /** 自包含装配失败页：显示异常摘要，点击整页重试。 */
+    private TextView attachFailed(Throwable t) {
+        TextView tv = new TextView(this);
+        tv.setBackgroundColor(Color.parseColor("#0F1115"));
+        tv.setTextColor(Color.parseColor("#EAEFF5"));
+        tv.setTextSize(13f);
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding(48, 48, 48, 48);
+        tv.setText("界面装配失败，点击本页重试\n\n" + Log.getStackTraceString(t));
+        tv.setOnClickListener(v -> recreate());
         return tv;
     }
 

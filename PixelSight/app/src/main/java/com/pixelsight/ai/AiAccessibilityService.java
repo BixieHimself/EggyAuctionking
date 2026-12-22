@@ -440,11 +440,17 @@ public class AiAccessibilityService extends AccessibilityService {
         }
     }
 
+    public JSONObject takeScreenshotSync() {
+        return takeScreenshotSync(false);
+    }
+
     /**
      * 原生截屏（API 30+ 无障碍 takeScreenshot）：返回 JPEG base64 的 JSON。
      * 低版本或失败返回 {"ok":false,"error":...}，不抛异常。
+     * cropToGame=true 时把整屏裁剪到目标应用窗口区域：整屏里自家暗色背景/灵动岛
+     * 会被 AI 当成画面主体，裁剪后只送游戏画面；找不到目标窗口则保持整屏。
      */
-    public JSONObject takeScreenshotSync() {
+    public JSONObject takeScreenshotSync(boolean cropToGame) {
         JSONObject out = new JSONObject();
         try {
             if (Build.VERSION.SDK_INT < 30) {
@@ -489,6 +495,21 @@ public class AiAccessibilityService extends AccessibilityService {
                 out.put("error", "截屏位图复制失败");
                 return out;
             }
+            boolean cropped = false;
+            if (cropToGame) {
+                android.graphics.Rect gb = gameWindowBounds();
+                if (gb != null) {
+                    android.graphics.Rect clip = new android.graphics.Rect(gb);
+                    if (clip.intersect(0, 0, sw.getWidth(), sw.getHeight())
+                            && clip.width() > 8 && clip.height() > 8) {
+                        android.graphics.Bitmap part = android.graphics.Bitmap.createBitmap(
+                                sw, clip.left, clip.top, clip.width(), clip.height());
+                        sw.recycle();
+                        sw = part;
+                        cropped = true;
+                    }
+                }
+            }
             java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
             sw.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, bos);
             String b64 = android.util.Base64.encodeToString(bos.toByteArray(), android.util.Base64.NO_WRAP);
@@ -497,6 +518,7 @@ public class AiAccessibilityService extends AccessibilityService {
             out.put("mime", "image/jpeg");
             out.put("width", sw.getWidth());
             out.put("height", sw.getHeight());
+            if (cropped) out.put("cropped_to_window", true);
             sw.recycle();
             return out;
         } catch (Throwable t) {
@@ -549,8 +571,15 @@ public class AiAccessibilityService extends AccessibilityService {
             latch.await(3000L, java.util.concurrent.TimeUnit.MILLISECONDS);
             AccessibilityService.ScreenshotResult sr = (AccessibilityService.ScreenshotResult) holder[0];
             if (sr == null) {
+                int ec = holder[1] instanceof Integer ? (Integer) holder[1] : -1;
                 out.put("ok", false);
-                out.put("error", "窗口截图失败（错误码 " + holder[1] + "）");
+                out.put("error_code", ec);
+                if (ec == 6) { // AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW（@hide 常量，取值 6）
+                    out.put("secure", true);
+                    out.put("error", "目标窗口开启了防截屏（FLAG_SECURE），系统拒绝窗口级截图");
+                } else {
+                    out.put("error", "窗口截图失败（错误码 " + ec + "）");
+                }
                 return out;
             }
             android.hardware.HardwareBuffer hb = sr.getHardwareBuffer();
@@ -593,6 +622,20 @@ public class AiAccessibilityService extends AccessibilityService {
     private int gameWindowId() {
         AccessibilityWindowInfo w = targetWindow();
         return w == null ? -1 : w.getId();
+    }
+
+    /** 目标应用窗口在屏幕上的区域；找不到或区域无效返回 null。（包内可见：AiNativeTools 裁剪映射帧用） */
+    android.graphics.Rect gameWindowBounds() {
+        AccessibilityWindowInfo w = targetWindow();
+        if (w == null) return null;
+        try {
+            android.graphics.Rect r = new android.graphics.Rect();
+            w.getBoundsInScreen(r);
+            if (r.width() <= 0 || r.height() <= 0) return null;
+            return r;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private AccessibilityWindowInfo targetWindow() {

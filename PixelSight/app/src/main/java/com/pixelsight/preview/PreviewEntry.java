@@ -53,6 +53,8 @@ public class PreviewEntry implements UiPlugin {
 
     @Override
     public void attach(Activity host) {
+        // 全局兜底：未捕获异常回传诊断通道（正式包自动跳过回传），避免“黑屏卡死无任何报错”。
+        try { com.pixelsight.gui.CrashGuard.install(); } catch (Throwable ignored) {}
         host.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
 
         Window window = host.getWindow();

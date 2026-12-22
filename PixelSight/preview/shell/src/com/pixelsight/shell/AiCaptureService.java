@@ -61,6 +61,13 @@ public class AiCaptureService extends Service {
     private boolean work;
     private volatile boolean running = false;
 
+    private static volatile AiCaptureService instance;
+    // AI 取帧槽：常驻最新一帧（RGBA），AI 识图经 takeAiFrame 取用，与推流互不影响
+    private static volatile byte[] aiFrame;
+    private static volatile int aiW, aiH;
+    private static volatile long aiSeq;
+    private static volatile boolean aiRequest;
+
     public static void start(Context ctx, int resultCode, Intent data) {
         try {
             Intent i = new Intent(ctx, AiCaptureService.class);
@@ -74,6 +81,32 @@ public class AiCaptureService extends Service {
     public static void stop(Context ctx) {
         try { ctx.stopService(new Intent(ctx, AiCaptureService.class)); } catch (Throwable ignored) {}
     }
+
+    // ---- AI 取帧口：常驻最新帧槽 + 按需等新帧（AI 识图用，与录屏同源） ----
+
+    /** 采集是否在跑（映射帧可用性判断）。 */
+    public static boolean isActive() {
+        AiCaptureService s = instance;
+        return s != null && s.running;
+    }
+
+    /** AI 取一帧（RGBA 紧凑字节，宽高见 aiWidth()/aiHeight()）：最多等 timeoutMs 毫秒
+     *  拿一帧新画面，等不到就返回常驻槽里的最近一帧（画面静止时 ImageReader 不出新帧）。
+     *  未运行或从没出过帧返回 null。返回共享只读字节，调用方不得修改。 */
+    public static byte[] takeAiFrame(long timeoutMs) {
+        AiCaptureService s = instance;
+        if (s == null || !s.running) return null;
+        long start = aiSeq;
+        aiRequest = true;
+        long deadline = android.os.SystemClock.elapsedRealtime() + timeoutMs;
+        while (aiSeq <= start && android.os.SystemClock.elapsedRealtime() < deadline) {
+            try { Thread.sleep(20L); } catch (InterruptedException e) { break; }
+        }
+        return aiFrame;
+    }
+
+    public static int aiWidth() { return aiW; }
+    public static int aiHeight() { return aiH; }
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
@@ -127,6 +160,13 @@ public class AiCaptureService extends Service {
                 byte[] rgba = readRgba(img);
                 try { img.close(); } catch (Throwable ignored) {}
                 if (rgba == null) return;
+                if (aiRequest) {   // AI 在等帧：存进常驻槽（与推流共享同一份只读字节，互不影响）
+                    aiFrame = rgba;
+                    aiW = width;
+                    aiH = height;
+                    aiSeq++;
+                    aiRequest = false;
+                }
                 synchronized (lock) {
                     if (pending != null) return;   // 期间又来新帧：丢弃这帧，保持实时
                     pending = rgba;
@@ -146,6 +186,7 @@ public class AiCaptureService extends Service {
         worker.setDaemon(true);
         worker.start();
         running = true;
+        instance = this;
     }
 
     /** Image(RGBA_8888) → 紧凑 RGBA 字节（处理 rowStride 行尾填充）。 */
@@ -272,6 +313,7 @@ public class AiCaptureService extends Service {
     }
 
     @Override public void onDestroy() {
+        if (instance == this) instance = null;
         running = false;
         synchronized (lock) { lock.notifyAll(); }
         try { if (vdisplay != null) vdisplay.release(); } catch (Throwable ignored) {}

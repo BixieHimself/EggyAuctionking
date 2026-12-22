@@ -327,6 +327,20 @@ public final class AiNativeTools {
     private static String screenshot() throws Exception {
         AiAccessibilityService s = svc();
         if (s == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        // 优先走映射采集帧（AiCaptureService 的 MediaProjection，与用户录屏/直播同源）：
+        // 部分机型无障碍整屏截屏会得到大面积黑色画面，映射帧不受影响。
+        // 旧壳没有该口子（NoSuchMethodError）或采集未开启时静默回退到无障碍截屏。
+        try {
+            if (com.pixelsight.shell.AiCaptureService.isActive()) {
+                byte[] rgba = com.pixelsight.shell.AiCaptureService.takeAiFrame(400L);
+                if (rgba != null) {
+                    JSONObject m = captureFrameToJpeg(rgba,
+                            com.pixelsight.shell.AiCaptureService.aiWidth(),
+                            com.pixelsight.shell.AiCaptureService.aiHeight(), s);
+                    if (m != null) return m.toString();
+                }
+            }
+        } catch (Throwable ignored) {}
         // 安卓 14+：窗口级截图不含悬浮窗，面板/小窗开着也能截到真实游戏画面。
         if (android.os.Build.VERSION.SDK_INT >= 34) {
             JSONObject w = s.takeScreenshotOfWindowSync();
@@ -334,11 +348,68 @@ public final class AiNativeTools {
                 w.put("note", "当前屏快照（窗口级，不含悬浮窗）");
                 return w.toString();
             }
-            // 窗口级失败（如目标窗口不可截）时回退整屏截图，避免工具直接不可用
+            // 窗口级失败：原因透传给 AI，不再静默吞掉。若因防截屏（错误码 6）被拒，
+            // 整屏回退同样是黑的（系统合成时涂黑该窗口），在 note 里直接说明并让 AI 改走控件树；
+            // 其余情况回退整屏并裁剪到目标窗口区域，避免整屏里自家暗色背景被当成画面主体。
+            String winErr = w.optString("error", "");
+            boolean secure = w.optBoolean("secure", false);
+            JSONObject r = s.takeScreenshotSync(true);
+            if (r.optBoolean("ok", false)) {
+                if (secure) {
+                    r.put("note", "注意：这张图大概率大部分是黑色——目标应用开启了防截屏（FLAG_SECURE），"
+                            + "系统在合成截屏时会把该窗口涂黑，肉眼可见但截屏截不到。"
+                            + "请改用 screen_nodes 读取界面控件树了解画面，不要依赖此图。");
+                } else {
+                    r.put("note", "整屏快照（窗口级截图失败：" + winErr + "）；已裁剪到目标应用窗口区域。");
+                }
+            }
+            return r.toString();
         }
-        JSONObject r = s.takeScreenshotSync();
-        if (r.optBoolean("ok", false)) r.put("note", "当前屏快照");
+        JSONObject r = s.takeScreenshotSync(true);
+        if (r.optBoolean("ok", false)) {
+            r.put("note", "当前屏快照（已裁剪到目标应用窗口区域，未找到目标窗口时为整屏）");
+        }
         return r.toString();
+    }
+
+    /** 映射采集帧（RGBA）→ JPEG base64 JSON。整屏帧裁剪到目标应用窗口区域，
+     *  避免自家暗色背景/灵动岛被 AI 当成画面主体；转换或裁剪失败返回 null（调用方回退）。 */
+    private static JSONObject captureFrameToJpeg(byte[] rgba, int w, int h, AiAccessibilityService s) {
+        try {
+            if (w <= 0 || h <= 0 || rgba == null || rgba.length < w * h * 4) return null;
+            android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            bmp.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(rgba));
+            boolean cropped = false;
+            try {
+                android.graphics.Rect gb = s.gameWindowBounds();
+                if (gb != null) {
+                    android.graphics.Rect clip = new android.graphics.Rect(gb);
+                    if (clip.intersect(0, 0, w, h) && clip.width() > 8 && clip.height() > 8) {
+                        android.graphics.Bitmap part = android.graphics.Bitmap.createBitmap(
+                                bmp, clip.left, clip.top, clip.width(), clip.height());
+                        bmp.recycle();
+                        bmp = part;
+                        cropped = true;
+                    }
+                }
+            } catch (Throwable ignored) {}
+            int bw = bmp.getWidth(), bh = bmp.getHeight();
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, bos);
+            bmp.recycle();
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("image_base64", android.util.Base64.encodeToString(bos.toByteArray(), android.util.Base64.NO_WRAP));
+            out.put("mime", "image/jpeg");
+            out.put("width", bw);
+            out.put("height", bh);
+            if (cropped) out.put("cropped_to_window", true);
+            out.put("note", "当前屏快照（映射采集帧，与录屏同源；已裁剪到目标应用窗口区域"
+                    + (cropped ? "" : "，未找到目标窗口，为整屏") + "）");
+            return out;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private static String snapshot() throws Exception {

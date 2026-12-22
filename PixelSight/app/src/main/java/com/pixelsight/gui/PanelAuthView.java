@@ -76,6 +76,8 @@ public class PanelAuthView extends FrameLayout {
     private volatile String gaiaVtoken = null;
     /** 启动时已有本地登录 Cookie：后台静默校验并自动关注，不显示扫码/校验/失败面板。 */
     private volatile boolean silentFlow = false;
+    /** 此前是否已成功激活过（进入过主面板）；校验接口异常时兜底放行，避免卡在登录页导致悬浮球出不来。 */
+    private volatile boolean activatedBefore = false;
     private volatile int silentCheckAttempt = 0;
     private volatile boolean enteredMain = false;
 
@@ -120,6 +122,7 @@ public class PanelAuthView extends FrameLayout {
             loginUid = sp.getString("login.uid", "");
             loginUname = sp.getString("login.uname", "");
             loginFace = sp.getString("login.face", "");
+            activatedBefore = sp.getBoolean("auth.ok", false);
         } catch (Throwable ignored) {}
         setBackgroundColor(Color.TRANSPARENT);
         setWillNotDraw(true);
@@ -840,7 +843,7 @@ public class PanelAuthView extends FrameLayout {
                         pool.execute(() -> runCheck(gen));
                     }
                     @Override public void onFailure(String message) {
-                        postCheckError(gen, message);
+                        enterOrError(gen, message);
                     }
                 });
                 return;
@@ -881,7 +884,7 @@ public class PanelAuthView extends FrameLayout {
                         pool.execute(() -> runCheck(gen));
                     }
                     @Override public void onFailure(String message) {
-                        postCheckError(gen, message);
+                        enterOrError(gen, message);
                     }
                 });
                 return;
@@ -896,7 +899,17 @@ public class PanelAuthView extends FrameLayout {
                 // 关注状态查询失败时直接尝试静默关注，不弹出失败面板。
                 runSilentFollow(gen, 0);
             } else {
-                postCheckError(gen, "无法获取关注状态，请重试");
+                // 查询失败：若当前账号就是此前已激活的账号，直接放行；否则照常报错。
+                String activatedUid = "";
+                try {
+                    activatedUid = getContext().getSharedPreferences("pixelsight_ai", Context.MODE_PRIVATE)
+                            .getString("auth.uid", "");
+                } catch (Throwable ignored) {}
+                if (activatedBefore && String.valueOf(uid).equals(activatedUid)) {
+                    postCheckResult(gen, resultJson("next", uid, uname, face, false, "已激活过，跳过关注校验"));
+                } else {
+                    postCheckError(gen, "无法获取关注状态，请重试");
+                }
             }
         } catch (Throwable t) {
             if (silentFlow) {
@@ -906,10 +919,10 @@ public class PanelAuthView extends FrameLayout {
                         if (alive && gen == flowGen && silentFlow) pool.execute(() -> runCheck(gen));
                     }, 900L * attempt);
                 } else {
-                    postCheckError(gen, "账号校验失败，请检查网络后重试");
+                    enterOrError(gen, "账号校验失败，请检查网络后重试");
                 }
             } else {
-                postCheckError(gen, "账号校验失败，请检查网络后重试");
+                enterOrError(gen, "账号校验失败，请检查网络后重试");
             }
         }
     }
@@ -982,6 +995,12 @@ public class PanelAuthView extends FrameLayout {
             if (enteredMain) return;
             enteredMain = true;
             state = STATE_NEXT;
+            activatedBefore = true;
+            // 记住“已激活过”：下次启动即使校验接口被风控/断网，也直接放行，悬浮球能正常出现。
+            try {
+                getContext().getSharedPreferences("pixelsight_ai", Context.MODE_PRIVATE)
+                        .edit().putBoolean("auth.ok", true).putString("auth.uid", loginUid).apply();
+            } catch (Throwable ignored) {}
             Listener l = listener;
             if (l != null) l.onAuthCompleted();
         });
@@ -1077,6 +1096,12 @@ public class PanelAuthView extends FrameLayout {
             state = STATE_ERROR_CHECK;
             emitState("window.PanelUI&&PanelUI.onCheckError(" + quote(message) + ")");
         });
+    }
+
+    /** 校验链路异常时的兜底：此前已激活过就直接进主面板，否则照常报错。 */
+    private void enterOrError(final int gen, final String message) {
+        if (activatedBefore) { enterMainInternal(gen); return; }
+        postCheckError(gen, message);
     }
 
     private void postActivateError(final int gen, final String message) {

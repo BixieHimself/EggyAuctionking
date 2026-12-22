@@ -1614,7 +1614,7 @@ public class ClickGuiView extends View {
         String face = PanelAuthView.loginFace;
         if (uname == null || uname.trim().isEmpty()) uname = "EggyAuctionking";
         if (face == null) face = "";
-        float ax = sidebarRect.left + 45f, ay = bY, ar = 16f;
+        float ax = sidebarRect.left + 50f, ay = bY, ar = 24f;
         if (!face.isEmpty() && !face.equals(loginAvatarUrl)) fetchLoginAvatar(face);
         Bitmap bmp = loginAvatarBitmap;
         if (avatarPaint == null) avatarPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1631,18 +1631,18 @@ public class ClickGuiView extends View {
             avatarPaint.setColor(accentColor());
             canvas.drawCircle(ax, ay, ar, avatarPaint);
             String initial = uname.substring(0, 1).toUpperCase();
-            textPaint.setColor(Color.WHITE); textPaint.setTextSize(18f); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            textPaint.setColor(Color.WHITE); textPaint.setTextSize(26f); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
             Paint.FontMetrics ifm = textPaint.getFontMetrics();
             canvas.drawText(initial, ax - textPaint.measureText(initial) / 2f, ay - (ifm.descent + ifm.ascent) / 2f, textPaint);
             textPaint.setTypeface(Typeface.DEFAULT);
         }
 
         textPaint.setColor(colorTextMain); textPaint.setTextSize(22f);
-        float userMax = Math.max(40f, sidebarRect.right - (sidebarRect.left + 75f) - 8f);
+        float userMax = Math.max(40f, sidebarRect.right - (sidebarRect.left + 92f) - 8f);
         float uw = textPaint.measureText(uname);
         if (uw > userMax) textPaint.setTextSize(22f * userMax / uw);
         Paint.FontMetrics tfm = textPaint.getFontMetrics();
-        canvas.drawText(uname, sidebarRect.left + 75f, bY - (tfm.descent + tfm.ascent) / 2f, textPaint);
+        canvas.drawText(uname, sidebarRect.left + 92f, bY - (tfm.descent + tfm.ascent) / 2f, textPaint);
     }
 
     /** 头像异步下载：成功后缓存 bitmap 并刷新画布；同一 URL 只取一次。 */
