@@ -64,6 +64,7 @@ public final class AiActionPoller {
 
     /** 幂等启动：已启动/正在启动直接返回；后台 daemon 线程开始轮询。 */
     public static void start() {
+        if (AiEnv.isFormal()) return; // 正式包全部走进程内工具，不轮询本机桥
         if (passiveRunning) return;
         synchronized (AiActionPoller.class) {
             if (passiveRunning) return;
