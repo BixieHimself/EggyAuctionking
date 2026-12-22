@@ -1,0 +1,181 @@
+{
+ "source": "_gameplay/need/房间表_还原.csv（10 行）",
+ "usage": "只读先验，默认关闭；只产诊断字段，不改任何识别结果。",
+ "excluded": "collection_quality_max_num / collection_quality_weight（服务端对局配置，不进框架）",
+ "column_caveat": "房间表还原 CSV 后段列存在错位（map_building_pos 串入 name/price_multiple 等），本资产只取前段自洽的 5 列，不读后段。",
+ "rooms": {
+  "999": {
+   "bid_round_num": [
+    8,
+    8,
+    8,
+    8,
+    -1
+   ],
+   "information_round": [],
+   "inspect_round": [
+    0
+   ],
+   "collection_sum_nums": [],
+   "player_num": [
+    4
+   ]
+  },
+  "1000": {
+   "bid_round_num": [],
+   "information_round": [],
+   "inspect_round": [
+    0
+   ],
+   "collection_sum_nums": [],
+   "player_num": [
+    4
+   ]
+  },
+  "1001": {
+   "bid_round_num": [
+    8,
+    8,
+    8,
+    8,
+    -1
+   ],
+   "information_round": [],
+   "inspect_round": [
+    1
+   ],
+   "collection_sum_nums": [
+    20,
+    30
+   ],
+   "player_num": [
+    4
+   ]
+  },
+  "1002": {
+   "bid_round_num": [
+    8,
+    8,
+    8,
+    8,
+    -1
+   ],
+   "information_round": [],
+   "inspect_round": [
+    1
+   ],
+   "collection_sum_nums": [
+    21,
+    33
+   ],
+   "player_num": [
+    4
+   ]
+  },
+  "1003": {
+   "bid_round_num": [],
+   "information_round": [
+    2,
+    4
+   ],
+   "inspect_round": [
+    1
+   ],
+   "collection_sum_nums": [
+    23,
+    35
+   ],
+   "player_num": [
+    4
+   ]
+  },
+  "1004": {
+   "bid_round_num": [],
+   "information_round": [
+    2,
+    4
+   ],
+   "inspect_round": [
+    1
+   ],
+   "collection_sum_nums": [
+    25,
+    40
+   ],
+   "player_num": [
+    4
+   ]
+  },
+  "1005": {
+   "bid_round_num": [],
+   "information_round": [
+    2,
+    3,
+    5
+   ],
+   "inspect_round": [
+    1
+   ],
+   "collection_sum_nums": [
+    25,
+    45
+   ],
+   "player_num": [
+    4
+   ]
+  },
+  "1006": {
+   "bid_round_num": [],
+   "information_round": [
+    2,
+    3,
+    5
+   ],
+   "inspect_round": [
+    1
+   ],
+   "collection_sum_nums": [
+    25,
+    50
+   ],
+   "player_num": [
+    4
+   ]
+  },
+  "1007": {
+   "bid_round_num": [],
+   "information_round": [
+    2,
+    4
+   ],
+   "inspect_round": [
+    1
+   ],
+   "collection_sum_nums": [
+    25,
+    40
+   ],
+   "player_num": [
+    4
+   ]
+  },
+  "1008": {
+   "bid_round_num": [],
+   "information_round": [
+    2,
+    3,
+    5
+   ],
+   "inspect_round": [
+    1
+   ],
+   "collection_sum_nums": [
+    25,
+    45
+   ],
+   "player_num": [
+    4
+   ]
+  }
+ }
+}

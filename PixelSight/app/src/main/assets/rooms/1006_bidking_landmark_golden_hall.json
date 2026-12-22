@@ -1,0 +1,47 @@
+{
+  "房间ID": 1006,
+  "名称键": "AUCTION_ROOM_NAME_1006",
+  "地图资源": {
+    "建筑": "gui2/bidking/map_building/bidking_landmark_golden_hall.png",
+    "缩略图": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_card_bg_08.png",
+    "背景": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_08.png",
+    "标记": "gui2/bidking/map_building/bidking_choose_map_difficulty4.png",
+    "摆位": [
+      0.488,
+      0.321
+    ]
+  },
+  "房间档位": 5,
+  "进入费用": 100000,
+  "起拍价": 0,
+  "轮数": 5,
+  "玩家数": 4,
+  "每轮验宝次数": 3,
+  "情报轮次": [
+    2,
+    3,
+    5
+  ],
+  "品质上限": {
+    "白": 8,
+    "绿": 10,
+    "蓝": 11,
+    "紫": 15,
+    "金": 18,
+    "红": 10
+  },
+  "品质权重": {
+    "白": 14,
+    "绿": 18,
+    "蓝": 22,
+    "紫": 20,
+    "金": 18,
+    "红": 8
+  },
+  "藏品总数区间": [
+    25,
+    50
+  ],
+  "藏品种类数": 7,
+  "备注": null
+}

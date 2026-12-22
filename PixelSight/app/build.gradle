@@ -1,0 +1,80 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+def keystorePath = System.getenv('RELEASE_STORE_FILE') ?: ''
+
+android {
+    namespace 'com.pixelsight'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.eggyauctionking'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+
+        ndk {
+            // 手机真机以 arm64-v8a 为主；如需要模拟器可在此追加 x86_64
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('RELEASE_STORE_PASSWORD') ?: 'android'
+                keyAlias System.getenv('RELEASE_KEY_ALIAS') ?: 'formalkey'
+                keyPassword System.getenv('RELEASE_KEY_PASSWORD') ?: 'android'
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            if (keystorePath) signingConfig signingConfigs.release
+        }
+        debug {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            // 正式包把壳源码（ShellActivity / AiCaptureService）与 app 源码一起打进同一 APK
+            java.srcDirs = ['src/main/java', '../preview/shell/src']
+            assets.srcDirs = ['src/main/assets']
+        }
+    }
+
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging false
+        }
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = '3.10'
+        buildPython 'python'
+        pip {
+            install 'numpy==1.26.2'
+            install 'Pillow==11.0.0'
+            install 'opencv-python==4.5.1.48'
+            install 'transitions==0.9.0'
+        }
+        // imagequant 运行时按 __file__/assets 读取模板与房间 JSON，需要作为真实文件解压
+        extractPackages 'imagequant'
+    }
+}

@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Bilibili Captcha</title>
+<style>
+  * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden;
+    background: transparent; color: #18191c;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    -webkit-user-select: none; user-select: none;
+  }
+  #scrim {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding: 14px; box-sizing: border-box;
+    background: radial-gradient(circle at 50% 42%, rgba(30,38,60,.42), rgba(8,11,20,.68));
+  }
+  #captchaCard {
+    position: relative; width: min(88vw, 440px); max-height: 92vh; overflow: auto;
+    padding: clamp(12px, 3.4vh, 24px) clamp(14px, 4vw, 28px) clamp(12px, 3.2vh, 22px);
+    background: #ffffff; border-radius: clamp(16px, 4.5vh, 24px);
+    box-shadow: 0 26px 80px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.18);
+    text-align: center; will-change: transform, opacity;
+  }
+  .cap-head { display: flex; flex-direction: column; gap: 3px; align-items: center; }
+  .cap-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 10px; border-radius: 999px; margin-bottom: 2px;
+    font-size: clamp(8px, 2.6vh, 11px); font-weight: 700; color: #fb7299;
+    background: rgba(251,114,153,.12); letter-spacing: .5px;
+  }
+  .cap-badge i {
+    display: block; width: 6px; height: 6px; border-radius: 50%; background: #fb7299;
+    box-shadow: 0 0 8px rgba(251,114,153,.8);
+  }
+  .cap-title { font-size: clamp(15px, 5.2vh, 22px); font-weight: 800; line-height: 1.2; }
+  .cap-sub { font-size: clamp(9.5px, 3.2vh, 13px); color: #61666d; line-height: 1.4; }
+  #captchaBox {
+    position: relative; margin-top: clamp(8px, 2.2vh, 16px);
+    min-height: clamp(150px, 44vh, 250px);
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 12px; overflow: hidden;
+  }
+  .loading {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; color: #61666d; font-size: clamp(10px, 3.2vh, 13px);
+  }
+  .spinner {
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 3px solid rgba(251,114,153,.2); border-top-color: #fb7299;
+    animation: spin .85s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .cap-status {
+    margin-top: clamp(6px, 1.8vh, 12px); min-height: 1.3em;
+    font-size: clamp(9.5px, 3.1vh, 13px); color: #61666d;
+  }
+  .cap-status.ok { color: #12a86c; font-weight: 700; }
+  .cap-status.err { color: #e5484d; font-weight: 600; }
+  .cap-actions { display: flex; justify-content: center; gap: 10px; margin-top: 8px; }
+  .cap-btn {
+    min-width: 84px; padding: clamp(5px, 1.7vh, 10px) clamp(14px, 3vh, 22px);
+    border-radius: 999px; border: none; outline: none; cursor: pointer;
+    font-family: inherit; font-size: clamp(10px, 3.3vh, 14px); font-weight: 700;
+    transition: transform .16s ease, opacity .16s ease;
+  }
+  .cap-btn:active { transform: scale(.94); }
+  .cap-btn.primary { color: #fff; background: linear-gradient(120deg, #fb7299, #ff8fb1); box-shadow: 0 6px 16px rgba(251,114,153,.32); }
+  .cap-btn.ghost { color: #3a3d44; background: #f3f4f6; }
+  .hidden { display: none !important; }
+  .success-mark {
+    width: clamp(34px, 12vh, 58px); height: clamp(34px, 12vh, 58px); border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; margin: 0 auto;
+    background: linear-gradient(140deg, #27c281, #12a86c);
+    box-shadow: 0 8px 20px rgba(18,168,108,.35);
+  }
+  .success-mark svg { width: 58%; height: 58%; }
+</style>
+</head>
+<body>
+<div id="scrim">
+  <div id="captchaCard">
+    <div class="cap-head">
+      <div class="cap-badge"><i></i>安全验证</div>
+      <div class="cap-title">人机验证</div>
+      <div class="cap-sub">请完成下方验证以继续登录</div>
+    </div>
+    <div id="captchaBox">
+      <div class="loading"><span class="spinner"></span><span>正在加载验证…</span></div>
+    </div>
+    <div id="capStatus" class="cap-status"></div>
+    <div id="capActions" class="cap-actions hidden">
+      <button id="capRetryBtn" class="cap-btn primary">重新验证</button>
+      <button id="capCancelBtn" class="cap-btn ghost">取消</button>
+    </div>
+    <div id="capSuccess" class="hidden" style="padding: 14px 0 4px;">
+      <div class="success-mark">
+        <svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <div class="cap-status ok" style="margin-top:10px;">验证通过</div>
+    </div>
+  </div>
+</div>
+<script>/*__GEETEST_JS__*/</script>
+<script>/*__ANIME_JS__*/</script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var bridge = function () { return (typeof CaptchaAndroid !== "undefined" && CaptchaAndroid) ? CaptchaAndroid : null; };
+  var capObj = null;
+  var submitted = false;
+  var startedAt = 0;
+  var timeoutId = null;
+
+  function cardIn() {
+    if (typeof anime !== "function") return;
+    anime({
+      targets: "#scrim", opacity: [0, 1], duration: 220, easing: "easeOutQuad"
+    });
+    anime({
+      targets: "#captchaCard",
+      opacity: [0, 1], scale: [0.88, 1], translateY: [18, 0],
+      duration: 520, easing: "easeOutBack"
+    });
+  }
+
+  function setStatus(text, tone) {
+    var el = $("capStatus");
+    el.textContent = text || "";
+    el.className = "cap-status" + (tone ? " " + tone : "");
+  }
+
+  function showActions(show) {
+    $("capActions").classList.toggle("hidden", !show);
+  }
+
+  function showError(message) {
+    submitted = false;
+    $("capSuccess").classList.add("hidden");
+    $("captchaBox").classList.remove("hidden");
+    setStatus(message || "验证失败，请重试", "err");
+    showActions(true);
+    if (typeof anime === "function") {
+      anime({
+        targets: "#captchaCard", translateX: [0, -6, 6, -4, 4, 0],
+        duration: 380, easing: "easeOutQuad"
+      });
+    }
+  }
+
+  window.CaptchaUI = {
+    start: function (gt, challenge) {
+      submitted = false;
+      startedAt = performance.now();
+      $("capSuccess").classList.add("hidden");
+      $("capActions").classList.add("hidden");
+      $("captchaBox").classList.remove("hidden");
+      setStatus("");
+      var box = $("captchaBox");
+      box.innerHTML = '<div class="loading"><span class="spinner"></span><span>正在加载验证…</span></div>';
+      if (timeoutId) clearTimeout(timeoutId);
+
+      function failLoad(message) {
+        box.innerHTML = "";
+        showError(message || "验证加载失败，请重试");
+      }
+
+      if (typeof initGeetest !== "function") {
+        failLoad("验证组件加载失败");
+        return;
+      }
+      try {
+        initGeetest({
+          gt: gt,
+          challenge: challenge,
+          offline: false,
+          new_captcha: true,
+          product: "embed",
+          width: "100%",
+          https: true
+        }, function (obj) {
+          capObj = obj;
+          box.innerHTML = "";
+          obj.appendTo("#captchaBox");
+          if (typeof obj.onReady === "function") {
+            obj.onReady(function () {
+              if (timeoutId) { clearTimeout(timeoutId); timeoutId = null; }
+              setStatus("请完成上方验证");
+            });
+          }
+          if (typeof obj.onSuccess === "function") {
+            obj.onSuccess(function () {
+              if (submitted) return;
+              var v = null;
+              try { v = obj.getValidate(); } catch (e) {}
+              if (!v) {
+                showError("未获取到验证结果，请重试");
+                return;
+              }
+              submitted = true;
+              setStatus("正在校验验证结果…");
+              var b = bridge();
+              if (b) {
+                b.submit(
+                  v.geetest_challenge || challenge,
+                  v.geetest_validate || "",
+                  v.geetest_seccode || ""
+                );
+              } else {
+                showError("无法连接到应用");
+              }
+            });
+          }
+          if (typeof obj.onError === "function") {
+            obj.onError(function (err) {
+              var msg = err && err.msg ? err.msg : "验证加载失败，请重试";
+              failLoad(msg);
+            });
+          }
+        });
+        timeoutId = setTimeout(function () {
+          if (!submitted) {
+            var boxEl = $("captchaBox");
+            if (boxEl && boxEl.querySelector(".loading")) {
+              failLoad("验证加载超时，请重试");
+            }
+          }
+        }, 15000);
+      } catch (e) {
+        failLoad("验证初始化失败，请重试");
+      }
+    },
+    success: function () {
+      submitted = true;
+      if (timeoutId) { clearTimeout(timeoutId); timeoutId = null; }
+      $("captchaBox").classList.add("hidden");
+      $("capActions").classList.add("hidden");
+      setStatus("");
+      $("capSuccess").classList.remove("hidden");
+      if (typeof anime === "function") {
+        anime({
+          targets: "#capSuccess .success-mark",
+          scale: [0.4, 1.12, 1], opacity: [0, 1],
+          duration: 520, easing: "easeOutElastic(1, .55)"
+        });
+        anime({
+          targets: "#captchaCard",
+          opacity: [1, 0], scale: [1, 0.92], translateY: [0, -10],
+          duration: 260, delay: 420, easing: "easeInCubic"
+        });
+      }
+    },
+    error: function (message) {
+      showError(message || "验证失败，请重试");
+    }
+  };
+
+  $("capRetryBtn").addEventListener("click", function () {
+    var b = bridge();
+    if (b) b.retry();
+  });
+  $("capCancelBtn").addEventListener("click", function () {
+    var b = bridge();
+    if (b) b.cancel();
+  });
+
+  cardIn();
+})();
+</script>
+</body>
+</html>

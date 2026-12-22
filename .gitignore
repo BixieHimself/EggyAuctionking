@@ -1,0 +1,13 @@
+backups/
+PixelSight/.gradle/
+PixelSight/build/
+PixelSight/app/build/
+PixelSight/preview/out/
+PixelSight/preview/__pycache__/
+PixelSight/preview/*.log
+PixelSight/preview/proxy_last_req.json
+PixelSight/uploads/
+PixelSight/tools/**/__pycache__/
+PixelSight/app/src/main/python/**/__pycache__/
+*.iml
+.DS_Store

@@ -1,0 +1,389 @@
+package com.pixelsight.preview;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.pm.ActivityInfo;
+import android.graphics.Color;
+import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+
+import com.pixelsight.ai.AIConfig;
+import com.pixelsight.gui.ClickGuiView;
+import com.pixelsight.gui.FloatingButtonView;
+import com.pixelsight.gui.SolsticeGuiView;
+import com.pixelsight.hud.ArrayListView;
+import com.pixelsight.hud.DynamicIslandView;
+import com.pixelsight.hud.NotificationView;
+
+/**
+ * 全部界面装配逻辑。原来写在 MainActivity.onCreate 里，现在搬到这里，
+ * 这样预览壳可以直接从 ui.dex 加载它，不用重装 APK。
+ *
+ * 正式包里 MainActivity 也走这里，保证预览和正式包是同一份代码。
+ */
+public class PreviewEntry implements UiPlugin {
+
+    private ClickGuiView clickGuiView;
+    private SolsticeGuiView solsticeGuiView;
+
+    @Override
+    public boolean onActivityResult(Activity host, int requestCode, int resultCode, android.content.Intent data) {
+        // 9001 录屏授权：授了就开始原生帧率推流（识图引擎的帧源），没授只记状态。
+        if (requestCode == 9001) {
+            boolean granted = resultCode == Activity.RESULT_OK && data != null;
+            com.pixelsight.ai.AiPermissions.markScreenCaptureGranted(host, granted);
+            if (granted) com.pixelsight.shell.AiCaptureService.start(host, resultCode, data);
+            else com.pixelsight.shell.AiCaptureService.stop(host);
+            if (clickGuiView != null) clickGuiView.invalidate();
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public void attach(Activity host) {
+        host.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+
+        Window window = host.getWindow();
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = window.getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(lp);
+        }
+        applyImmersive(window);
+
+        AIConfig.ensureLoaded(host);
+        FrameLayout rootLayout = new FrameLayout(host);
+        GradientDrawable gradientBackground = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[] { Color.parseColor("#FFB6C1"), Color.parseColor("#A8E6CF") }
+        );
+        rootLayout.setBackground(gradientBackground);
+        // 视频背景：垫在第 0 层（游戏行业通用 center-crop 方案）；渐变保留为加载/失败兜底
+        com.pixelsight.gui.VideoBackdrop.install(rootLayout, host);
+
+        // 先只显示开机品牌动画与登录/校验面板；认证完成后移除它，装配真正的主面板与悬浮球。
+        // 先创建主面板实例但不挂载到界面，让外观设置（圆角、主题等）按持久化配置加载。
+        clickGuiView = new ClickGuiView(host);
+        clickGuiView.setElevation(20f);
+        final com.pixelsight.gui.NewImagePanelView newPanel = new com.pixelsight.gui.NewImagePanelView(host);
+        rootLayout.addView(newPanel, new FrameLayout.LayoutParams(-1, -1));
+        final com.pixelsight.gui.PanelAuthView authPanel = new com.pixelsight.gui.PanelAuthView(host);
+        authPanel.setListener(new com.pixelsight.gui.PanelAuthView.Listener() {
+            @Override public void onAuthCompleted() {
+                try { rootLayout.removeView(authPanel); } catch (Throwable ignored) {}
+                try { rootLayout.removeView(newPanel); } catch (Throwable ignored) {}
+                attachMainUi(host, rootLayout);
+            }
+        });
+        rootLayout.addView(authPanel, new FrameLayout.LayoutParams(-1, -1));
+        host.setContentView(rootLayout);
+    }
+
+    /** 登录校验完成后装配真正的主面板与悬浮球。 */
+    private void attachMainUi(Activity host, FrameLayout rootLayout) {
+        ArrayListView arrayListView = new ArrayListView(host);
+        rootLayout.addView(arrayListView, new FrameLayout.LayoutParams(-1, -1));
+
+        EditText hiddenInput = new EditText(host);
+        hiddenInput.setAlpha(0f); hiddenInput.setSingleLine(true);
+        tintInputCursor(hiddenInput, ClickGuiView.accentColor());
+        rootLayout.addView(hiddenInput, new FrameLayout.LayoutParams(1, 1));
+
+        rootLayout.addView(clickGuiView, new FrameLayout.LayoutParams(-1, -1));
+
+        solsticeGuiView = new SolsticeGuiView(host);
+        solsticeGuiView.setElevation(20f);
+        rootLayout.addView(solsticeGuiView, new FrameLayout.LayoutParams(-1, -1));
+
+        DynamicIslandView islandView = new DynamicIslandView(host);
+        islandView.setElevation(15f);
+        rootLayout.addView(islandView, new FrameLayout.LayoutParams(-1, -1));
+
+        NotificationView notifView = new NotificationView(host);
+        notifView.setElevation(25f);
+        rootLayout.addView(notifView, new FrameLayout.LayoutParams(-1, -1));
+
+        FloatingButtonView floatingButton = new FloatingButtonView(host);
+        FrameLayout.LayoutParams btnParams = new FrameLayout.LayoutParams(160, 160);
+        btnParams.gravity = Gravity.TOP | Gravity.START;
+        btnParams.leftMargin = 80; btnParams.topMargin = 80;
+        floatingButton.setElevation(30f);
+        rootLayout.addView(floatingButton, btnParams);
+        ClickGuiView.registerFloatingBall(floatingButton);
+
+        ClickGuiView.onModuleToggled = () -> {
+            arrayListView.invalidate(); notifView.invalidate(); islandView.invalidate();
+        };
+
+        ClickGuiView.onGuiVisibilityChanged = () -> {};
+
+        EditText aiInput = new EditText(host);
+        // 跟随当前主题的半透明输入框背景（浅色/深色与强调色都联动）
+        applyAiInputTheme(aiInput);
+        aiInput.setSingleLine(true);
+        aiInput.setGravity(Gravity.CENTER_VERTICAL);
+        aiInput.setPadding(26, 0, 26, 0);
+        aiInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        aiInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
+        aiInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        aiInput.setElevation(22f);
+        aiInput.setCursorVisible(true);
+        aiInput.setOnFocusChangeListener((v, hasFocus) -> { updateAiInputBackground(aiInput); if (clickGuiView != null) clickGuiView.invalidate(); });
+        tintInputCursor(aiInput, ClickGuiView.accentColor());
+        aiInput.setVisibility(View.GONE);
+        rootLayout.addView(aiInput, new FrameLayout.LayoutParams(1, 1));
+        aiInput.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                if (clickGuiView != null) clickGuiView.invalidate();
+                updateAiInputBackground(aiInput);
+            }
+        });
+        aiInput.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
+                clickGuiView.submitComposerText();
+                return true;
+            }
+            return false;
+        });
+
+        EditText modalInput = new EditText(host);
+        modalInput.setAlpha(0f);
+        modalInput.setSingleLine(true);
+        modalInput.setTextSize(TypedValue.COMPLEX_UNIT_PX, 1f);
+        modalInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        modalInput.setSaveEnabled(false);
+        modalInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        rootLayout.addView(modalInput, new FrameLayout.LayoutParams(1, 1));
+        modalInput.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) { if (clickGuiView != null) clickGuiView.setModalText(s.toString()); }
+        });
+        modalInput.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                    || actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
+                clickGuiView.confirmModalText();
+                return true;
+            }
+            return false;
+        });
+        tintInputCursor(modalInput, ClickGuiView.accentColor());
+        ClickGuiView.onAccentChanged = () -> {
+            int c = ClickGuiView.accentColor();
+            tintInputCursor(hiddenInput, c);
+            tintInputCursor(aiInput, c);
+            tintInputCursor(modalInput, c);
+            applyAiInputTheme(aiInput);
+        };
+        ClickGuiView.onThemeChanged = () -> {
+            applyAiInputTheme(aiInput);
+            tintInputCursor(hiddenInput, ClickGuiView.accentColor());
+            tintInputCursor(aiInput, ClickGuiView.accentColor());
+            tintInputCursor(modalInput, ClickGuiView.accentColor());
+            if (aiInput.isFocused()) updateAiInputBackground(aiInput);
+        };
+        clickGuiView.setModalInputBridge(new ClickGuiView.ModalInputBridge() {
+            @Override public void beginModalText(String initial, boolean numeric) {
+                modalInput.setInputType(numeric
+                        ? android.text.InputType.TYPE_CLASS_NUMBER
+                        : android.text.InputType.TYPE_CLASS_TEXT);
+                modalInput.setText(initial == null ? "" : initial);
+                modalInput.setSelection(modalInput.getText().length());
+                modalInput.requestFocus();
+                InputMethodManager imm = (InputMethodManager) host.getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(modalInput, InputMethodManager.SHOW_IMPLICIT);
+            }
+            @Override public void endModalText() {
+                if (modalInput.getText().length() > 0) modalInput.setText("");
+                modalInput.clearFocus();
+                hideKeyboard(host, modalInput);
+            }
+        });
+        clickGuiView.setAiInputBridge(new ClickGuiView.AiInputBridge() {
+            private final RectF lastRect = new RectF();
+            private boolean lastVisible = false;
+            private String lastHint = "";
+            @Override public void showAiInput(RectF rect, String hint, boolean visible) {
+                if (!visible) {
+                    if (aiInput.getVisibility() != View.GONE) {
+                        aiInput.clearFocus();
+                        hideKeyboard(host, aiInput);
+                        aiInput.setVisibility(View.GONE);
+                    }
+                    lastVisible = false;
+                    return;
+                }
+                if (aiInput.getVisibility() != View.VISIBLE) aiInput.setVisibility(View.VISIBLE);
+                if (hint != null && !hint.equals(lastHint)) { aiInput.setHint(hint); lastHint = hint; }
+                lastVisible = true;
+                if (rect != null && !rect.equals(lastRect)) {
+                    lastRect.set(rect);
+                    FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) aiInput.getLayoutParams();
+                    lp.leftMargin = Math.round(rect.left);
+                    lp.topMargin = Math.round(rect.top);
+                    lp.width = Math.max(1, Math.round(rect.width()));
+                    lp.height = Math.max(1, Math.round(rect.height()));
+                    aiInput.setLayoutParams(lp);
+                }
+            }
+            @Override public String getAiInputText() { return aiInput.getText().toString(); }
+            @Override public void clearAiInputText() { aiInput.setText(""); }
+            @Override public void setAiInputText(String text) {
+                aiInput.setText(text == null ? "" : text);
+                aiInput.setSelection(aiInput.getText().length());
+            }
+        });
+
+        ClickGuiView.onTriggerChanged = () -> {
+            if (ClickGuiView.triggerMode != 0) {
+                floatingButton.animate().scaleX(0f).scaleY(0f).alpha(0f).setDuration(300).withEndAction(() -> floatingButton.setVisibility(View.GONE)).start();
+            } else {
+                floatingButton.setVisibility(View.VISIBLE);
+                floatingButton.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(300).start();
+            }
+        };
+
+        ClickGuiView.onGuiModeSwitched = () -> {
+            if (ClickGuiView.guiMode == 0) {
+                if (solsticeGuiView.isVisible) solsticeGuiView.closeGui();
+                clickGuiView.openGui(0, 0);
+            } else {
+                if (clickGuiView.isVisible) clickGuiView.closeGui();
+                solsticeGuiView.openGui(0, 0);
+            }
+        };
+
+        DynamicIslandView.onLongPressListener = () -> {
+            if (ClickGuiView.triggerMode == 2) {
+                if (ClickGuiView.guiMode == 0) clickGuiView.toggle(islandView.getIslandCenterX(), islandView.getIslandCenterY());
+                else solsticeGuiView.toggle(islandView.getIslandCenterX(), islandView.getIslandCenterY());
+                hideKeyboard(host, hiddenInput);
+            }
+        };
+
+        hiddenInput.setOnFocusChangeListener((v, hasFocus) -> clickGuiView.setSearchFocused(hasFocus));
+        hiddenInput.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) { clickGuiView.setSearchText(s.toString()); }
+        });
+
+        clickGuiView.setOnSearchRequestListener(() -> {
+            hiddenInput.requestFocus();
+            InputMethodManager imm = (InputMethodManager) host.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(hiddenInput, InputMethodManager.SHOW_IMPLICIT);
+        });
+
+        // 核心修复：还原经典的简单点击与缩放动画
+        floatingButton.setOnClickAction(() -> {
+            floatingButton.animate().scaleX(0.85f).scaleY(0.85f).setDuration(100).withEndAction(() -> {
+                floatingButton.animate().scaleX(1f).scaleY(1f).setDuration(150).start();
+                float cx = floatingButton.getX() + floatingButton.getWidth() / 2f;
+                float cy = floatingButton.getY() + floatingButton.getHeight() / 2f;
+                if (ClickGuiView.guiMode == 0) clickGuiView.toggle(cx, cy); else solsticeGuiView.toggle(cx, cy);
+                hideKeyboard(host, hiddenInput);
+            }).start();
+        });
+    }
+
+    @Override
+    public boolean onKeyDown(Activity host, int keyCode, KeyEvent event) {
+        if (ClickGuiView.triggerMode == 1 && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (ClickGuiView.guiMode == 0 && clickGuiView != null) clickGuiView.toggle(0, 0);
+            else if (ClickGuiView.guiMode == 1 && solsticeGuiView != null) solsticeGuiView.toggle(0, 0);
+            return true;
+        }
+        return false;
+    }
+
+    /** 等价于原来的 WindowCompat + WindowInsetsControllerCompat，但只用 android.* API。 */
+    private static void applyImmersive(Window window) {
+        View decor = window.getDecorView();
+        decor.setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        window.setFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+    }
+
+    /** 让聊天输入框背景、文字、提示与描边跟随当前主题，不固定深色或纯黑。 */
+    private static void applyAiInputTheme(EditText et) {
+        if (et == null) return;
+        try {
+            int main = ClickGuiView.themeTextMain();
+            int sub = ClickGuiView.themeTextSub();
+            et.setTextColor(main);
+            et.setHintTextColor(Color.argb(180, Color.red(sub), Color.green(sub), Color.blue(sub)));
+            et.setTextSize(TypedValue.COMPLEX_UNIT_PX, ClickGuiView.scaledTextSize(22f));
+            updateAiInputBackground(et);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void updateAiInputBackground(EditText et) {
+        if (et == null) return;
+        try {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(ClickGuiView.inputBgColorValue());
+            bg.setCornerRadius(ClickGuiView.scaledTextSize(16f));
+            int stroke = ClickGuiView.themeStroke();
+            if (et.isFocused() || et.getText().length() > 0) {
+                int acc = ClickGuiView.accentColor();
+                stroke = Color.argb(150, Color.red(acc), Color.green(acc), Color.blue(acc));
+            }
+            bg.setStroke(2, stroke);
+            et.setBackground(bg);
+            et.setPadding(26, 0, 26, 0);
+        } catch (Throwable ignored) {}
+    }
+
+    /** 统一所有输入框的光标/选择手柄为主题强调色，并确保光标显示闪烁。 */
+    private static void tintInputCursor(EditText et, int accent) {
+        if (et == null) return;
+        try {
+            et.setCursorVisible(true);
+            et.setHighlightColor(Color.argb(70, Color.red(accent), Color.green(accent), Color.blue(accent)));
+            if (Build.VERSION.SDK_INT >= 29) {
+                Drawable cur = et.getTextCursorDrawable();
+                if (cur == null) {
+                    GradientDrawable g = new GradientDrawable();
+                    g.setColor(accent);
+                    g.setSize(3, Math.max(28, et.getLineHeight()));
+                    cur = g;
+                } else {
+                    cur = cur.mutate();
+                    cur.setTint(accent);
+                }
+                et.setTextCursorDrawable(cur);
+                Drawable h = et.getTextSelectHandle();
+                if (h != null) { h = h.mutate(); h.setTint(accent); et.setTextSelectHandle(h); }
+                Drawable hl = et.getTextSelectHandleLeft();
+                if (hl != null) { hl = hl.mutate(); hl.setTint(accent); et.setTextSelectHandleLeft(hl); }
+                Drawable hr = et.getTextSelectHandleRight();
+                if (hr != null) { hr = hr.mutate(); hr.setTint(accent); et.setTextSelectHandleRight(hr); }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void hideKeyboard(Activity host, EditText hiddenInput) {
+        InputMethodManager imm = (InputMethodManager) host.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(hiddenInput.getWindowToken(), 0);
+    }
+}

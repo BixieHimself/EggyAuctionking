@@ -1,0 +1,110 @@
+# -*- coding: utf-8 -*-
+"""正式包内嵌 Python 识图引擎入口（Chaquopy 进程内调用，不经过本地端口）。
+
+Java 侧 AiPython 通过反射拿到本模块，调用：
+  configure(archive_path)       设置素材包路径并预热框架
+  call_tool(name, args_json)    执行识图类工具，返回 JSON 字符串
+  push_frame_jpeg(data)         接收录屏服务送来的 JPEG 帧，返回 JSON 字符串
+  poll_events(after_seq)        拉取被动事件（情报卡 / 对局起止 / 自动查询），返回 JSON 字符串
+  status()                      探活
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import traceback
+
+import tools_server as _ts
+
+_LOCK = threading.RLock()
+_CONFIGURED = False
+
+
+def _dumps(obj):
+    return json.dumps(obj, ensure_ascii=False, default=str)
+
+
+def configure(archive_path=None):
+    """初始化素材包路径。archive_path 由 Java 侧从 APK assets 复制到私有目录。"""
+    global _CONFIGURED
+    try:
+        if archive_path:
+            p = str(archive_path)
+            if os.path.isfile(p):
+                os.environ["IMAGEQUANT_ARCHIVE"] = p
+        with _LOCK:
+            try:
+                _ts._load_fw()
+            except Exception as exc:
+                return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})
+        _CONFIGURED = True
+        return _dumps({"ok": True, "archive": os.environ.get("IMAGEQUANT_ARCHIVE", ""),
+                       "loaded": _ts._fw is not None, "error": _ts._fw_error})
+    except Exception as exc:
+        return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})
+
+
+def call_tool(name, args_json="{}"):
+    try:
+        try:
+            args = json.loads(args_json or "{}")
+        except Exception:
+            args = {}
+        if not isinstance(args, dict):
+            args = {}
+        with _LOCK:
+            res = _ts._dispatch_tool(str(name), args)
+        return _dumps(res)
+    except Exception as exc:
+        return _dumps({"ok": False, "tool": str(name),
+                       "error": "%s: %s" % (type(exc).__name__, exc),
+                       "trace": traceback.format_exc()[-600:]})
+
+
+def push_frame_jpeg(data):
+    try:
+        from io import BytesIO
+        from PIL import Image
+
+        raw = bytes(data)
+        if not raw:
+            return '{"ok":false,"error":"empty frame"}'
+        img = Image.open(BytesIO(raw)).convert("RGB")
+        with _LOCK:
+            fw = _ts._load_fw()
+            fw.push_frame(img)
+            try:
+                _ts._drive_intel_memory(fw)
+            except Exception:
+                pass
+            try:
+                _ts._drive_grid_query_cursor(fw)
+            except Exception:
+                pass
+        return '{"ok":true}'
+    except Exception as exc:
+        return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})
+
+
+def poll_events(after_seq=0):
+    try:
+        try:
+            after = int(after_seq)
+        except Exception:
+            after = 0
+        with _LOCK:
+            res = _ts._poll_events(after)
+        return _dumps(res)
+    except Exception as exc:
+        return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})
+
+
+def status():
+    try:
+        with _LOCK:
+            st = _ts._status()
+        st["configured"] = _CONFIGURED
+        return _dumps(st)
+    except Exception as exc:
+        return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})

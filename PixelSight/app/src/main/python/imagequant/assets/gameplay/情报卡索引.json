@@ -1,0 +1,909 @@
+{
+  "source": "common_data_auction_information_data.lua.luac（467 常量 / 1624 指令 / 84 个数字键）",
+  "config_source": "配置数据表_完整文件.ppt / 配置表/03318_一格均价.json（84 条 name_cn 与 effects 全为明文，框架以配置表为准）",
+  "rebuild_tool": "_gameplay/need/luac_rebuild.py（只读离线还原，未改工具）",
+  "total_ids": 84,
+  "id_range": [
+    2001,
+    4021
+  ],
+  "verified_count": 84,
+  "unresolved_count": 0,
+  "quality_segments": {
+    "1": 24,
+    "2": 39,
+    "3": 21
+  },
+  "verified": {
+    "2001": {
+      "name_cn": "双宝线报",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_bianxingfabao.png",
+      "effects": [
+        200101
+      ]
+    },
+    "2002": {
+      "name_cn": "四影初显",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_lk_qfz.png",
+      "effects": [
+        200201
+      ]
+    },
+    "2003": {
+      "name_cn": "四品初判",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_xxdd_dcjg.png",
+      "effects": [
+        200301
+      ]
+    },
+    "2004": {
+      "name_cn": "青白总览",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_tianjiangshenqi.png",
+      "effects": [
+        200401
+      ]
+    },
+    "2005": {
+      "name_cn": "蓝品总览",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_tianjiangshenqi.png",
+      "effects": [
+        200501
+      ]
+    },
+    "2006": {
+      "name_cn": "绿白速报",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_s23_zsgj.png",
+      "effects": [
+        200601
+      ]
+    },
+    "2007": {
+      "name_cn": "蓝品速报",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_s23_zsgj.png",
+      "effects": [
+        200701
+      ]
+    },
+    "2008": {
+      "name_cn": "紫品速报",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_s23_zsgj.png",
+      "effects": [
+        200801
+      ]
+    },
+    "2009": {
+      "name_cn": "绿品清点",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/hook_war_34.png",
+      "effects": [
+        200901
+      ]
+    },
+    "2010": {
+      "name_cn": "蓝品清点",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/hook_war_34.png",
+      "effects": [
+        201001
+      ]
+    },
+    "2011": {
+      "name_cn": "绿品汇总",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+      "effects": [
+        201101
+      ]
+    },
+    "2012": {
+      "name_cn": "蓝品汇总",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+      "effects": [
+        201201
+      ]
+    },
+    "2013": {
+      "name_cn": "连环揭宝令",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 1,
+      "icon": "gui2/bidking/bidking_info_skill/img_kuaiyidian.png",
+      "effects": [
+        201301
+      ]
+    },
+    "2014": {
+      "name_cn": "验牌直击",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 1,
+      "icon": "gui2/bidking/bidking_info_skill/xcjnx.png",
+      "effects": [
+        201401
+      ]
+    },
+    "2015": {
+      "name_cn": "验牌扩搜",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 1,
+      "icon": "gui2/bidking/bidking_info_skill/icon_science_18.png",
+      "effects": [
+        201501
+      ]
+    },
+    "2016": {
+      "name_cn": "免费验牌",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 1,
+      "icon": "gui2/bidking/bidking_info_skill/img_kj_baoxian.png",
+      "effects": [
+        201601
+      ]
+    },
+    "2017": {
+      "name_cn": "验牌加码",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 1,
+      "icon": "gui2/bidking/bidking_info_skill/img_zz_hrxs.png",
+      "effects": [
+        201701
+      ]
+    },
+    "2018": {
+      "name_cn": "形质双鉴",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 1,
+      "icon": "gui2/bidking/bidking_info_skill/icon_science_20.png",
+      "effects": [
+        201801
+      ]
+    },
+    "2019": {
+      "name_cn": "七白线报",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_tianshuyuanye.png",
+      "effects": [
+        201901
+      ]
+    },
+    "2020": {
+      "name_cn": "五绿线报",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_yuanyezhixin.png",
+      "effects": [
+        202001
+      ]
+    },
+    "2021": {
+      "name_cn": "四蓝线报",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_yuanyezhufu.png",
+      "effects": [
+        202101
+      ]
+    },
+    "2022": {
+      "name_cn": "白品鉴报",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_tianshuyuanye_ye.png",
+      "effects": [
+        202201
+      ]
+    },
+    "2023": {
+      "name_cn": "绿品鉴报",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_yuanyezhixin_ye.png",
+      "effects": [
+        202301
+      ]
+    },
+    "2024": {
+      "name_cn": "八蓝鉴报",
+      "quality": 1,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_yuanyezhufu_ye.png",
+      "effects": [
+        202401
+      ]
+    },
+    "3001": {
+      "name_cn": "四宝线报",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_bianxingfabao.png",
+      "effects": [
+        300101
+      ]
+    },
+    "3002": {
+      "name_cn": "巨物追踪",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_kuaiyidian.png",
+      "effects": [
+        300201
+      ]
+    },
+    "3003": {
+      "name_cn": "八影追形",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_lk_qfz.png",
+      "effects": [
+        300301
+      ]
+    },
+    "3004": {
+      "name_cn": "家居轮廓",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/icon_science_17.png",
+      "effects": [
+        300401
+      ]
+    },
+    "3005": {
+      "name_cn": "医疗轮廓",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_zlsj.png",
+      "effects": [
+        300501
+      ]
+    },
+    "3006": {
+      "name_cn": "潮流轮廓",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/icon_science_24.png",
+      "effects": [
+        300601
+      ]
+    },
+    "3007": {
+      "name_cn": "武装轮廓",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_cike.png",
+      "effects": [
+        300701
+      ]
+    },
+    "3008": {
+      "name_cn": "珠矿轮廓",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_zczh.png",
+      "effects": [
+        300801
+      ]
+    },
+    "3009": {
+      "name_cn": "古玩轮廓",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_smb.png",
+      "effects": [
+        300901
+      ]
+    },
+    "3010": {
+      "name_cn": "数码轮廓",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_bdgrq.png",
+      "effects": [
+        301001
+      ]
+    },
+    "3011": {
+      "name_cn": "车能轮廓",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_kj_12.png",
+      "effects": [
+        301101
+      ]
+    },
+    "3012": {
+      "name_cn": "食烹轮廓",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_kj_16.png",
+      "effects": [
+        301201
+      ]
+    },
+    "3013": {
+      "name_cn": "书画轮廓",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_smjs_gzsj.png",
+      "effects": [
+        301301
+      ]
+    },
+    "3014": {
+      "name_cn": "魁首剪影",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_shenqiyouhu.png",
+      "effects": [
+        301401
+      ]
+    },
+    "3015": {
+      "name_cn": "七品判读",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_xxdd_dcjg.png",
+      "effects": [
+        301501
+      ]
+    },
+    "3016": {
+      "name_cn": "家居品鉴",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/icon_science_17.png",
+      "effects": [
+        301601
+      ]
+    },
+    "3017": {
+      "name_cn": "医疗品鉴",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_zlsj.png",
+      "effects": [
+        301701
+      ]
+    },
+    "3018": {
+      "name_cn": "潮流品鉴",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/icon_science_24.png",
+      "effects": [
+        301801
+      ]
+    },
+    "3019": {
+      "name_cn": "武装品鉴",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_cike.png",
+      "effects": [
+        301901
+      ]
+    },
+    "3020": {
+      "name_cn": "珠矿品鉴",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_zczh.png",
+      "effects": [
+        302001
+      ]
+    },
+    "3021": {
+      "name_cn": "古玩品鉴",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_smb.png",
+      "effects": [
+        302101
+      ]
+    },
+    "3022": {
+      "name_cn": "数码品鉴",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_bdgrq.png",
+      "effects": [
+        302201
+      ]
+    },
+    "3023": {
+      "name_cn": "车能品鉴",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_kj_12.png",
+      "effects": [
+        302301
+      ]
+    },
+    "3024": {
+      "name_cn": "食烹品鉴",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_kj_16.png",
+      "effects": [
+        302401
+      ]
+    },
+    "3025": {
+      "name_cn": "书画品鉴",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_smjs_gzsj.png",
+      "effects": [
+        302501
+      ]
+    },
+    "3026": {
+      "name_cn": "巨物品级",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_xxdd_dcjg.png",
+      "effects": [
+        302601
+      ]
+    },
+    "3027": {
+      "name_cn": "紫品总览",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_tianjiangshenqi.png",
+      "effects": [
+        302701
+      ]
+    },
+    "3029": {
+      "name_cn": "金品速报",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_s23_zsgj.png",
+      "effects": [
+        302901
+      ]
+    },
+    "3030": {
+      "name_cn": "紫品清点",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/hook_war_34.png",
+      "effects": [
+        303001
+      ]
+    },
+    "3031": {
+      "name_cn": "金品清点",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/hook_war_34.png",
+      "effects": [
+        303101
+      ]
+    },
+    "3032": {
+      "name_cn": "全场清点",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/hook_war_34.png",
+      "effects": [
+        303201
+      ]
+    },
+    "3033": {
+      "name_cn": "低阶汇总",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+      "effects": [
+        303301
+      ]
+    },
+    "3034": {
+      "name_cn": "紫品汇总",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+      "effects": [
+        303401
+      ]
+    },
+    "3035": {
+      "name_cn": "金品汇总",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+      "effects": [
+        303501
+      ]
+    },
+    "3036": {
+      "name_cn": "巨物估值",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+      "effects": [
+        303601
+      ]
+    },
+    "3037": {
+      "name_cn": "魁首估值",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_kj_hdzh.png",
+      "effects": [
+        303701
+      ]
+    },
+    "3038": {
+      "name_cn": "一格均价",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_yhdc.png",
+      "effects": [
+        303801
+      ]
+    },
+    "3039": {
+      "name_cn": "两格均价",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+      "effects": [
+        303901
+      ]
+    },
+    "3040": {
+      "name_cn": "四格均价",
+      "quality": 2,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_kuaiyidian.png",
+      "effects": [
+        304001
+      ]
+    },
+    "4001": {
+      "name_cn": "六宝线报",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_bianxingfabao.png",
+      "effects": [
+        400101
+      ]
+    },
+    "4002": {
+      "name_cn": "魁首真容",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_shenqiyouhu.png",
+      "effects": [
+        400201
+      ]
+    },
+    "4003": {
+      "name_cn": "十二影追形",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_lk_qfz.png",
+      "effects": [
+        400301
+      ]
+    },
+    "4004": {
+      "name_cn": "十品判读",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_xxdd_dcjg.png",
+      "effects": [
+        400401
+      ]
+    },
+    "4005": {
+      "name_cn": "家居鉴报",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/icon_science_17.png",
+      "effects": [
+        400501
+      ]
+    },
+    "4006": {
+      "name_cn": "医疗鉴报",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_zlsj.png",
+      "effects": [
+        400601
+      ]
+    },
+    "4007": {
+      "name_cn": "潮流鉴报",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/icon_science_24.png",
+      "effects": [
+        400701
+      ]
+    },
+    "4008": {
+      "name_cn": "武装鉴报",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_cike.png",
+      "effects": [
+        400801
+      ]
+    },
+    "4009": {
+      "name_cn": "珠矿鉴报",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_zczh.png",
+      "effects": [
+        400901
+      ]
+    },
+    "4010": {
+      "name_cn": "古玩鉴报",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_smb.png",
+      "effects": [
+        401001
+      ]
+    },
+    "4011": {
+      "name_cn": "数码鉴报",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_bdgrq.png",
+      "effects": [
+        401101
+      ]
+    },
+    "4012": {
+      "name_cn": "车能鉴报",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_kj_12.png",
+      "effects": [
+        401201
+      ]
+    },
+    "4013": {
+      "name_cn": "食烹鉴报",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_kj_16.png",
+      "effects": [
+        401301
+      ]
+    },
+    "4014": {
+      "name_cn": "书画鉴报",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_smjs_gzsj.png",
+      "effects": [
+        401401
+      ]
+    },
+    "4015": {
+      "name_cn": "金格金影",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_tianjiangshenqi.png",
+      "effects": [
+        401501
+      ]
+    },
+    "4016": {
+      "name_cn": "红品速报",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_s23_zsgj.png",
+      "effects": [
+        401601
+      ]
+    },
+    "4017": {
+      "name_cn": "红品清点",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/hook_war_34.png",
+      "effects": [
+        401701
+      ]
+    },
+    "4018": {
+      "name_cn": "高值汇总",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+      "effects": [
+        401801
+      ]
+    },
+    "4019": {
+      "name_cn": "一格总价",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_yhdc.png",
+      "effects": [
+        401901
+      ]
+    },
+    "4020": {
+      "name_cn": "两格总价",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_ehdc.png",
+      "effects": [
+        402001
+      ]
+    },
+    "4021": {
+      "name_cn": "四格总价",
+      "quality": 3,
+      "weight": 100,
+      "not_publish": 0,
+      "icon": "gui2/bidking/bidking_info_skill/img_kuaiyidian.png",
+      "effects": [
+        402101
+      ]
+    }
+  },
+  "unresolved": [],
+  "missing_id": 3028,
+  "corrections": {
+    "note": "主资源字节码还原因共用 icon 误判串位的 6 条，以 03318 定稿",
+    "items": {
+      "2003": "四品初判",
+      "3015": "七品判读",
+      "3026": "巨物品级",
+      "3038": "一格均价",
+      "4004": "十品判读",
+      "4019": "一格总价"
+    }
+  },
+  "bytecode_history": {
+    "former_conclusion": "48 条确证 + 36 条未解（字段错位）",
+    "why_wrong": "后半段按 icon 去重导致错读；03318 原文 84 条 name_cn 全为非空中文，effects 与 icon 各自独立",
+    "effects": {
+      "status": "empty_table_in_bytecode",
+      "note": "84 条记录的 effects 字段全部还原为空表；字节码 pc7 建空表、pc11 写入的是寄存器号，200101/200201…402101 只存在于常量池且 0 条指令引用。"
+    },
+    "effect_id_mapping": {
+      "status": "not_table_truth",
+      "note": "id*100+1 只是常量池顺序巧合，不是 table 构造真值；框架不据此建立 情报卡→effect 映射。"
+    },
+    "unresolved_note": "这 36 条 name_cn 位置串进了 effect id / 本地化 key / 图标路径，是 luac_rebuild 对后半段记录的字段错位，不是真卡名；只列 id，不猜值。"
+  },
+  "effects": {
+    "status": "plain_text_in_config_table",
+    "note": "主资源字节码里 effects 是空表（见 bytecode_history），但配置表 03318 给出了 84 条 id/name_cn/effects 明文配对；框架以配置表为准，不按 id*100+1 推断。"
+  },
+  "effect_id_mapping": {
+    "status": "not_table_truth",
+    "note": "id*100+1 只是常量池顺序巧合，不是 table 构造真值；框架不据此建立 情报卡→effect 映射。"
+  },
+  "vs_old_string_asset": {
+    "new": [
+      "魁首剪影"
+    ],
+    "old_only": [
+      "书画品鉴",
+      "古玩品鉴",
+      "数码品鉴",
+      "武装品鉴",
+      "珠矿品鉴",
+      "紫品总览",
+      "车能品鉴",
+      "食烹品鉴"
+    ]
+  },
+  "usage": "只读索引；不改写 OCR 原文、不驱动任何点击或分类，默认不参与判定。"
+}

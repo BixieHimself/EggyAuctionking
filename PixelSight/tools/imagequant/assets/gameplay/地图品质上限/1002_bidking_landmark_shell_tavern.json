@@ -1,0 +1,43 @@
+{
+  "房间ID": 1002,
+  "名称键": "AUCTION_ROOM_NAME_1002",
+  "地图资源": {
+    "建筑": "gui2/bidking/map_building/bidking_landmark_shell_tavern.png",
+    "缩略图": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_card_bg_02.png",
+    "背景": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_02.png",
+    "标记": "gui2/bidking/map_building/bidking_choose_map_difficulty1.png",
+    "摆位": [
+      0.262,
+      0.695
+    ]
+  },
+  "房间档位": 2,
+  "进入费用": 2000,
+  "起拍价": 10000,
+  "轮数": 5,
+  "玩家数": 4,
+  "每轮验宝次数": 3,
+  "情报轮次": [],
+  "品质上限": {
+    "白": 15,
+    "绿": 12,
+    "蓝": 8,
+    "紫": 5,
+    "金": 2,
+    "红": 0
+  },
+  "品质权重": {
+    "白": 35,
+    "绿": 23,
+    "蓝": 25,
+    "紫": 12,
+    "金": 5,
+    "红": 0
+  },
+  "藏品总数区间": [
+    21,
+    33
+  ],
+  "藏品种类数": 5,
+  "备注": null
+}

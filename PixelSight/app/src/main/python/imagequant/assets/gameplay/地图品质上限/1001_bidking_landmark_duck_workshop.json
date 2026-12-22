@@ -1,0 +1,43 @@
+{
+  "房间ID": 1001,
+  "名称键": "AUCTION_ROOM_NAME_1001",
+  "地图资源": {
+    "建筑": "gui2/bidking/map_building/bidking_landmark_duck_workshop.png",
+    "缩略图": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_card_bg_01.png",
+    "背景": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_01.png",
+    "标记": "gui2/bidking/map_building/bidking_choose_map_difficulty1.png",
+    "摆位": [
+      0.677,
+      0.918
+    ]
+  },
+  "房间档位": 1,
+  "进入费用": 0,
+  "起拍价": 3000,
+  "轮数": 5,
+  "玩家数": 4,
+  "每轮验宝次数": 3,
+  "情报轮次": [],
+  "品质上限": {
+    "白": 15,
+    "绿": 11,
+    "蓝": 5,
+    "紫": 2,
+    "金": 1,
+    "红": 0
+  },
+  "品质权重": {
+    "白": 40,
+    "绿": 30,
+    "蓝": 20,
+    "紫": 9,
+    "金": 1,
+    "红": 0
+  },
+  "藏品总数区间": [
+    20,
+    30
+  ],
+  "藏品种类数": 5,
+  "备注": null
+}

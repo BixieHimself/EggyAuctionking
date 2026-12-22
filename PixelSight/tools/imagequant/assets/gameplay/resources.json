@@ -1,0 +1,38 @@
+{
+  "来源": "蛋仔玩法解包完整包 / _gameplay/need",
+  "文件": {
+    "枚举与转移表_还原.md": [
+      "DisplayType 五级",
+      "Quality 六品质",
+      "RevealTransition 二维表",
+      "Knowledge 八态"
+    ],
+    "藏品表_还原.csv": [
+      "691 件藏品 size=[w,h]",
+      "合法占格集合现算"
+    ],
+    "inspect_transitions.json": [
+      "验宝 {from→to} 三档",
+      "server_game_player_handlers.lua.luac 模块顶层 pc35-66"
+    ],
+    "格子机制_深度研究.md": [
+      "_write_display 下发字段",
+      "display_slot 只挂一格"
+    ],
+    "验宝机制_代码实证.md": [
+      "handle_inspect / can_advance_display"
+    ],
+    "格子变化触发器_代码实证.md": [
+      "collection_display 变更收口"
+    ]
+  },
+  "约束": "房间品质上限属服务端对局配置，识别侧不收口，未搬入",
+  "overlay_match_threshold": 0.45,
+  "overlay_match_basis": "0 轮次.jpg 自身 0.746；11 张状态页最高 0.360；录屏正常帧 0.222~0.360，横幅帧 0.483~0.880。Canny 边缘 + TM_CCOEFF_NORMED 滑窗",
+  "overlay_template": "轮次横幅_left.png（0 轮次.jpg 左侧固定段 300x110，不含可变轮次数字）",
+  "overlay_y_range": [
+    180,
+    420
+  ],
+  "overlay_y_basis": "0 轮次.jpg 横幅标注 y=250..360；录屏真横幅帧 matchTemplate loc=(0,250)；合成标定帧误命中在 y=501，排除"
+}

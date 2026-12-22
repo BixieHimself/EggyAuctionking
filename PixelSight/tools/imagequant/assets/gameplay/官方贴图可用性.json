@@ -1,0 +1,302 @@
+{
+ "source": "27 张官方 PNG 逐像素实测（alpha>8 / alpha>250），非手抄",
+ "templates": {
+  "029_bidking_in_game_bidking_exposed.png": {
+   "size": [
+    197,
+    253
+   ],
+   "coverage": 0.1393,
+   "opaque_ratio": 0.1393,
+   "verdict": "fingerprint_only",
+   "template_usable": false,
+   "reason": "稀疏描边或内容为藏品图，非固定图案"
+  },
+  "032_bidking_in_game_bidking_unexposed.png": {
+   "size": [
+    946,
+    213
+   ],
+   "coverage": 1.0,
+   "opaque_ratio": 1.0,
+   "verdict": "panel_strip",
+   "template_usable": true,
+   "reason": "946x213 全不透明底板带"
+  },
+  "049_bidking_in_game_expose_icon.png": {
+   "size": [
+    104,
+    104
+   ],
+   "coverage": 0.7148,
+   "opaque_ratio": 0.6693,
+   "verdict": "fingerprint_only",
+   "template_usable": false,
+   "reason": "稀疏描边或内容为藏品图，非固定图案"
+  },
+  "050_bidking_in_game_expose_line.png": {
+   "size": [
+    1,
+    180
+   ],
+   "coverage": 1.0,
+   "opaque_ratio": 1.0,
+   "verdict": "outline_1d",
+   "template_usable": true,
+   "reason": "1x180 细灰线，沿边一维投影"
+  },
+  "060_bidking_in_game_goods_bg_leveL1.png": {
+   "size": [
+    86,
+    86
+   ],
+   "coverage": 1.0,
+   "opaque_ratio": 0.0,
+   "verdict": "semitransparent_overlay",
+   "template_usable": false,
+   "reason": "alpha mean 82.8, opaque ratio 0.000"
+  },
+  "061_bidking_in_game_goods_bg_leveL2.png": {
+   "size": [
+    86,
+    86
+   ],
+   "coverage": 1.0,
+   "opaque_ratio": 0.0,
+   "verdict": "semitransparent_overlay",
+   "template_usable": false,
+   "reason": "alpha mean 82.8, opaque ratio 0.000"
+  },
+  "062_bidking_in_game_goods_bg_leveL3.png": {
+   "size": [
+    86,
+    86
+   ],
+   "coverage": 1.0,
+   "opaque_ratio": 0.0,
+   "verdict": "semitransparent_overlay",
+   "template_usable": false,
+   "reason": "alpha mean 82.8, opaque ratio 0.000"
+  },
+  "063_bidking_in_game_goods_bg_leveL4.png": {
+   "size": [
+    86,
+    86
+   ],
+   "coverage": 1.0,
+   "opaque_ratio": 0.0,
+   "verdict": "semitransparent_overlay",
+   "template_usable": false,
+   "reason": "alpha mean 82.7, opaque ratio 0.000"
+  },
+  "064_bidking_in_game_goods_bg_leveL5.png": {
+   "size": [
+    86,
+    86
+   ],
+   "coverage": 1.0,
+   "opaque_ratio": 0.0,
+   "verdict": "semitransparent_overlay",
+   "template_usable": false,
+   "reason": "alpha mean 82.7, opaque ratio 0.000"
+  },
+  "065_bidking_in_game_goods_bg_leveL6.png": {
+   "size": [
+    86,
+    86
+   ],
+   "coverage": 1.0,
+   "opaque_ratio": 0.0,
+   "verdict": "semitransparent_overlay",
+   "template_usable": false,
+   "reason": "alpha mean 82.8, opaque ratio 0.000"
+  },
+  "067_bidking_in_game_goods_grid.png": {
+   "size": [
+    896,
+    446
+   ],
+   "coverage": 0.9254,
+   "opaque_ratio": 0.0,
+   "verdict": "panel_grid",
+   "template_usable": true,
+   "reason": "整幅格线，896x446 = 视口宽的 2 倍"
+  },
+  "069_bidking_in_game_goods_sel.png": {
+   "size": [
+    86,
+    86
+   ],
+   "coverage": 0.219,
+   "opaque_ratio": 0.2189,
+   "verdict": "fingerprint_only",
+   "template_usable": false,
+   "reason": "稀疏描边或内容为藏品图，非固定图案"
+  },
+  "070_bidking_in_game_goods_sel_1.png": {
+   "size": [
+    188,
+    254
+   ],
+   "coverage": 0.0722,
+   "opaque_ratio": 0.0645,
+   "verdict": "fingerprint_only",
+   "template_usable": false,
+   "reason": "稀疏描边或内容为藏品图，非固定图案"
+  },
+  "071_bidking_in_game_goods_undisclosed.png": {
+   "size": [
+    90,
+    90
+   ],
+   "coverage": 0.0885,
+   "opaque_ratio": 0.043,
+   "verdict": "fingerprint_only",
+   "template_usable": false,
+   "reason": "稀疏描边或内容为藏品图，非固定图案"
+  },
+  "115_bidking_in_game_quilty_bg.png": {
+   "size": [
+    188,
+    254
+   ],
+   "coverage": 0.9925,
+   "opaque_ratio": 0.0,
+   "verdict": "card_frame",
+   "template_usable": true,
+   "reason": "无品质底板大卡，可做 FULL 态外框"
+  },
+  "116_bidking_in_game_quilty_bg1.png": {
+   "size": [
+    190,
+    234
+   ],
+   "coverage": 0.9532,
+   "opaque_ratio": 0.9332,
+   "verdict": "low_separation_card",
+   "template_usable": false,
+   "reason": "白/绿/蓝/紫四卡灰度互匹配 0.979-0.995"
+  },
+  "117_bidking_in_game_quilty_bg2.png": {
+   "size": [
+    190,
+    234
+   ],
+   "coverage": 0.9534,
+   "opaque_ratio": 0.9356,
+   "verdict": "low_separation_card",
+   "template_usable": false,
+   "reason": "白/绿/蓝/紫四卡灰度互匹配 0.979-0.995"
+  },
+  "118_bidking_in_game_quilty_bg3.png": {
+   "size": [
+    190,
+    234
+   ],
+   "coverage": 0.9537,
+   "opaque_ratio": 0.9352,
+   "verdict": "low_separation_card",
+   "template_usable": false,
+   "reason": "白/绿/蓝/紫四卡灰度互匹配 0.979-0.995"
+  },
+  "119_bidking_in_game_quilty_bg4.png": {
+   "size": [
+    190,
+    234
+   ],
+   "coverage": 0.9536,
+   "opaque_ratio": 0.9343,
+   "verdict": "low_separation_card",
+   "template_usable": false,
+   "reason": "白/绿/蓝/紫四卡灰度互匹配 0.979-0.995"
+  },
+  "120_bidking_in_game_quilty_bg5.png": {
+   "size": [
+    190,
+    234
+   ],
+   "coverage": 0.9539,
+   "opaque_ratio": 0.935,
+   "verdict": "high_value_card",
+   "template_usable": true,
+   "reason": "金/红大卡灰度互匹配与其余卡差距最大"
+  },
+  "121_bidking_in_game_quilty_bg6.png": {
+   "size": [
+    190,
+    234
+   ],
+   "coverage": 0.9535,
+   "opaque_ratio": 0.9354,
+   "verdict": "high_value_card",
+   "template_usable": true,
+   "reason": "金/红大卡灰度互匹配与其余卡差距最大"
+  },
+  "122_bidking_in_game_quilty_dot1.png": {
+   "size": [
+    34,
+    34
+   ],
+   "coverage": 0.6574,
+   "opaque_ratio": 0.3659,
+   "verdict": "indistinguishable_dot",
+   "template_usable": false,
+   "reason": "34x34 圆点，卡间互匹配 0.944-0.993"
+  },
+  "123_bidking_in_game_quilty_dot2.png": {
+   "size": [
+    34,
+    34
+   ],
+   "coverage": 0.6531,
+   "opaque_ratio": 0.3564,
+   "verdict": "indistinguishable_dot",
+   "template_usable": false,
+   "reason": "34x34 圆点，卡间互匹配 0.944-0.993"
+  },
+  "124_bidking_in_game_quilty_dot3.png": {
+   "size": [
+    34,
+    34
+   ],
+   "coverage": 0.6488,
+   "opaque_ratio": 0.3564,
+   "verdict": "indistinguishable_dot",
+   "template_usable": false,
+   "reason": "34x34 圆点，卡间互匹配 0.944-0.993"
+  },
+  "125_bidking_in_game_quilty_dot4.png": {
+   "size": [
+    34,
+    34
+   ],
+   "coverage": 0.6401,
+   "opaque_ratio": 0.3607,
+   "verdict": "indistinguishable_dot",
+   "template_usable": false,
+   "reason": "34x34 圆点，卡间互匹配 0.944-0.993"
+  },
+  "126_bidking_in_game_quilty_dot5.png": {
+   "size": [
+    34,
+    34
+   ],
+   "coverage": 0.6384,
+   "opaque_ratio": 0.3495,
+   "verdict": "indistinguishable_dot",
+   "template_usable": false,
+   "reason": "34x34 圆点，卡间互匹配 0.944-0.993"
+  },
+  "127_bidking_in_game_quilty_dot6.png": {
+   "size": [
+    34,
+    34
+   ],
+   "coverage": 0.6678,
+   "opaque_ratio": 0.3581,
+   "verdict": "indistinguishable_dot",
+   "template_usable": false,
+   "reason": "34x34 圆点，卡间互匹配 0.944-0.993"
+  }
+ }
+}

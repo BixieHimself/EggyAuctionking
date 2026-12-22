@@ -1,0 +1,643 @@
+package com.pixelsight.ai;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import com.pixelsight.gui.ClickGuiView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * AI 可调用工具的唯一入口。
+ * 只暴露本类声明的这批工具，AI 不能调用其它工具；清单可随需求增删。
+ * 工具统一经本机桥接服务（preview/tools_server.py）转发执行，或按需联网搜索。
+ * 悬浮界面打开时，除 web_search 外的工具都会挂起，直到界面关闭，避免录屏采集到自己的悬浮窗。
+ */
+public class AiTools {
+
+    public interface Callbacks {
+        void onWaiting(String name);
+    }
+
+    public interface MonitorListener {
+        void onMonitorDone(String taskId, String result);
+    }
+
+    /** 被动输入监听：情报卡等事件由桥接推送，回调正文直接送进模型上下文。 */
+    public interface PassiveListener {
+        void onPassiveEvent(String content);
+    }
+
+    static volatile MonitorListener monitorListener;
+    private static final Set<String> watchedTasks = Collections.synchronizedSet(new HashSet<String>());
+    private static volatile PassiveListener passiveListener;
+    private static final Object passiveLock = new Object();
+    private static volatile boolean passiveRunning = false;
+    private static volatile long passiveLastSeq = 0L;
+    /** 桥接进程启动标识（epoch），来自 /events/poll 的 epoch 字段；变化时判定桥接已重启。 */
+    private static volatile String passiveEpoch = "";
+    private static String bridgeBase = "";
+    private static boolean prefsLoaded = false;
+    private static Context appContext;
+
+    public static void setMonitorListener(MonitorListener l) { monitorListener = l; }
+
+    public static void setPassiveListener(PassiveListener l) {
+        passiveListener = l;
+        ensurePassiveEvents();
+    }
+
+    /** 急停时停止被动事件轮询；后续重新注册监听会按需重新启动。 */
+    public static void stopPassiveEvents() {
+        passiveRunning = false;
+    }
+
+    public static synchronized void ensureLoaded(Context ctx) {
+        if (ctx != null) {
+            appContext = ctx.getApplicationContext();
+            AiEnv.init(appContext);
+        }
+        if (prefsLoaded || ctx == null) return;
+        prefsLoaded = true;
+        if (AiEnv.isFormal()) {
+            // 正式包全部走内嵌 Python 与原生工具，不使用任何本机工具桥地址
+            bridgeBase = "";
+            return;
+        }
+        try {
+            SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences("pixelsight_ai", Context.MODE_PRIVATE);
+            String u = sp.getString("tool_bridge_url", "");
+            if (u != null && !u.trim().isEmpty()) bridgeBase = u.trim();
+        } catch (Throwable ignored) {}
+        // 预览壳默认连接本机工具桥；此默认值只在非正式包生效
+        if (bridgeBase == null || bridgeBase.trim().isEmpty()) bridgeBase = "http://127.0.0.1:8012";
+    }
+
+    public static void setBridgeBase(String url) {
+        if (url != null && !url.trim().isEmpty()) bridgeBase = url.trim().replaceAll("/+$", "");
+    }
+
+    private static JSONObject prop(String type, String desc) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("type", type);
+        o.put("description", desc);
+        return o;
+    }
+
+    private static JSONObject objSchema(String[] required, JSONObject props) throws Exception {
+        JSONObject s = new JSONObject();
+        s.put("type", "object");
+        s.put("properties", props);
+        if (required != null && required.length > 0) {
+            JSONArray r = new JSONArray();
+            for (String x : required) r.put(x);
+            s.put("required", r);
+        }
+        return s;
+    }
+
+    private static void addTool(JSONArray arr, String name, String desc, JSONObject params) throws Exception {
+        JSONObject fn = new JSONObject();
+        fn.put("name", name);
+        fn.put("description", desc);
+        fn.put("parameters", params);
+        JSONObject tool = new JSONObject();
+        tool.put("type", "function");
+        tool.put("function", fn);
+        arr.put(tool);
+    }
+
+    /** 固定工具集：只暴露这几个，AI 不能调用其它工具。 */
+    public static JSONArray toolsJson() {
+        JSONArray arr = new JSONArray();
+        try {
+            JSONObject none = objSchema(new String[0], new JSONObject());
+            JSONObject pageProp = new JSONObject();
+            pageProp.put("page", prop("string", "可选，指定画面页编号或名称，如 5 / 历史出价"));
+
+            JSONObject nameProp = new JSONObject();
+            nameProp.put("name", prop("string", "组件语义名，例如 第几轮、格数、价值大于、历史出价、鉴宝"));
+
+            JSONObject clickProps = new JSONObject();
+            clickProps.put("name", prop("string", "要点按的组件语义名"));
+
+            JSONObject inputProps = new JSONObject();
+            inputProps.put("name", prop("string", "可输入组件的语义名"));
+            inputProps.put("text", prop("string", "要输入的文本"));
+
+            JSONObject bidProps = new JSONObject();
+            bidProps.put("price", prop("integer", "最终出价金额，必须传最终价"));
+            bidProps.put("reset", prop("boolean", "改价时传 true，会先清空旧输入"));
+
+            JSONObject decideProps = new JSONObject();
+            decideProps.put("card", prop("integer", "情报卡序号 1/2/3"));
+            decideProps.put("decision", prop("string", "refresh 刷新这张卡，或 confirm 确定这张卡"));
+
+            JSONObject cellProps = new JSONObject();
+            cellProps.put("y", prop("integer", "格子行坐标 Y"));
+            cellProps.put("x", prop("integer", "格子列坐标 X"));
+
+            JSONObject monitorProps = new JSONObject();
+            monitorProps.put("tool", prop("string", "要后台执行的工具名，例如 view_intel_history、read、open_bid_history"));
+            monitorProps.put("args", prop("object", "该工具的参数对象"));
+            monitorProps.put("note", prop("string", "给这次后台任务的简短说明"));
+
+            JSONObject checkProps = new JSONObject();
+            checkProps.put("task_id", prop("string", "start_monitor 返回的任务 id"));
+
+            JSONObject searchProps = new JSONObject();
+            searchProps.put("query", prop("string", "联网搜索关键词，1–1000 字"));
+            searchProps.put("provider", prop("string", "可选搜索 provider，如 exa、tavily、firecrawl、parallel、tinyfish；省略则自动选择可用 provider"));
+
+            addTool(arr, "snapshot", "读取当前游戏画面：返回当前页、可识别组件列表与状态。悬浮窗打开时会挂起。", objSchema(new String[0], pageProp));
+            addTool(arr, "screenshot", "截当前屏一帧作为图片回传给模型原生看图，据图判断坐标后可再调 touch；不向对话索取截图。", objSchema(new String[0], new JSONObject()));
+            // screen_nodes：无障碍语义控件树（结构化文本），与 screenshot（图片）并列，互不替代
+            JSONObject nodesProps = new JSONObject();
+            nodesProps.put("max_nodes", prop("integer", "最多返回的控件数，默认 60、上限 120"));
+            addTool(arr, "screen_nodes",
+                    "读取当前界面无障碍控件树，返回节点数与精简节点列表（ref/类型/文字/边界/中心点/可点击）；节点 ref 可用于 touch 的 ref1/ref2 取控件中心，避免猜像素。",
+                    objSchema(new String[0], nodesProps));
+            // read_map：读当前地图名/房间号/玩法与品质上限。与 snapshot（画面页与组件）、
+            // screen_nodes（控件树）分工不同：本工具读房间表与本局缓存的房间号，不碰画面，可随时调用
+            JSONObject mapProps = new JSONObject();
+            mapProps.put("room_id", prop("integer", "可选，房间号 999/1000/1001-1008；可传房间号指定或纠正当前地图，不传则读当前缓存"));
+            addTool(arr, "read_map",
+                    "读取当前地图名、房间号、玩法与该地图品质上限（六档品质上限/权重/藏品总数区间）；结果缓存供 game_start 被动事件附带，避免凭地图名猜。不碰画面，可随时调用。",
+                    objSchema(new String[0], mapProps));
+            addTool(arr, "read", "按语义名读取当前画面组件并 OCR 出文字。", objSchema(new String[]{"name"}, nameProp));
+            addTool(arr, "click", "按语义名点击画面上的组件（红框/蓝框）。", objSchema(new String[]{"name"}, clickProps));
+            // touch：坐标级自由触摸，语义名 click 无法命中时的兜底；坐标口径与 dispatchGesture 一致（物理像素），与 grid_cells 的格子行列不同层
+            JSONObject touchProps = new JSONObject();
+            touchProps.put("action", prop("string", "触摸动作类型：tap 点一下，swipe 滑动，long_press 长按"));
+            touchProps.put("x1", prop("integer", "起点横坐标，屏幕物理像素坐标（与 dispatchGesture 一致，非格子行列）"));
+            touchProps.put("y1", prop("integer", "起点纵坐标，屏幕物理像素坐标（与 dispatchGesture 一致，非格子行列）"));
+            touchProps.put("x2", prop("integer", "swipe 终点横坐标（屏幕物理像素）；tap、long_press 时忽略"));
+            touchProps.put("y2", prop("integer", "swipe 终点纵坐标（屏幕物理像素）；tap、long_press 时忽略"));
+            touchProps.put("duration_ms", prop("integer", "可选，动作时长毫秒：swipe 为滑动耗时（越小越快），long_press 为按压时长；tap 默认 16，swipe 默认 300，long_press 默认 600"));
+            touchProps.put("speed", prop("string", "可选，仅 swipe 且未给 duration_ms 时生效：fast=150ms、normal=300ms、slow=600ms"));
+            touchProps.put("ref1", prop("integer", "A 点也可用 screen_nodes 返回的控件 ref 取其边界中心；与 x1,y1 互斥且优先"));
+            touchProps.put("ref2", prop("integer", "swipe 的 B 点也可用控件 ref 取中心；与 x2,y2 互斥且优先；A 用像素、B 用控件可混用"));
+            addTool(arr, "touch",
+                    "任意触摸：tap/long_press 起点可由 x1,y1 或 ref1 指定；swipe 起点 A 与终点 B 各自可由像素或控件 ref 指定，允许混用。一般先用语义工具，仅兜底时用。",
+                    objSchema(new String[]{"action"}, touchProps));
+            addTool(arr, "input_text", "向指定可输入组件输入文字。", objSchema(new String[]{"name", "text"}, inputProps));
+            addTool(arr, "bid_price", "通过数字键盘输入最终出价，必须传最终价格；改价时 reset=true。不会自动确认出价。", objSchema(new String[]{"price"}, bidProps));
+            addTool(arr, "confirm_bid", "点击确认出价按钮。", none);
+            addTool(arr, "give_up_bid", "点击本轮弃权。", none);
+            // info_cards 不再作为 AI 可调用工具暴露：情报卡改为 choice_cards 被动事件推送，
+            // 事件正文已含三张卡文字与剩余刷新次数；桥接侧 _call_tool("info_cards") 保留，仅供构造事件正文。
+            addTool(arr, "info_decide", "对三选一情报卡做决定：刷新某张卡或确定某张卡，返回最新文字。", objSchema(new String[]{"card", "decision"}, decideProps));
+            addTool(arr, "open_bid_history", "点开历史出价并自动读取整张表的结构化数据后关闭。", none);
+            addTool(arr, "inspect_cell", "对格子矩阵中 Y,X 位置使用验宝。", objSchema(new String[]{"y", "x"}, cellProps));
+            addTool(arr, "read_grid_count", "读取藏品箱格子总数（如 80 格 / 130 格）。", none);
+            addTool(arr, "grid_cells", "读取格子矩阵每格的位置、坐标与内容概览。", none);
+            addTool(arr, "view_intel_history", "查看框架累积的情报历史记录，不碰画面（不依赖画面时机，保留主动）。", none);
+            // check_intel_now 不再作为 AI 可调用工具暴露：情报揭晓时机由画面模板决定，盲调必落错帧；
+            // 改为 intel_revealed 被动事件附带文字。桥接侧 _call_tool("check_intel_now") 与
+            // actionPhrase 分支保留，仅供兜底。
+            addTool(arr, "start_monitor", "把耗时工具放到后台运行并立即返回 task_id，AI 可以继续做其他事，之后用 check_monitor 查询。", objSchema(new String[]{"tool", "args", "note"}, monitorProps));
+            addTool(arr, "check_monitor", "查询后台任务状态；完成后返回结果。", objSchema(new String[]{"task_id"}, checkProps));
+            addTool(arr, "web_search", "通过 OpenCode 服务端成熟搜索 provider（Exa、Tavily 等）联网搜索并返回标题、链接和摘要；悬浮窗打开时也允许立即执行。", objSchema(new String[]{"query"}, searchProps));
+        } catch (Throwable ignored) {}
+        return arr;
+    }
+
+    public static String actionPhrase(String name, String argsJson) {
+        JSONObject a = new JSONObject();
+        try { if (argsJson != null && !argsJson.trim().isEmpty()) a = new JSONObject(argsJson); } catch (Throwable ignored) {}
+        try {
+            if ("snapshot".equals(name)) return ClickGuiView.tr("读取当前画面", "Read screen state");
+            if ("read".equals(name)) return ClickGuiView.tr("读取 ", "Read ") + a.optString("name", "");
+            if ("click".equals(name)) return ClickGuiView.tr("点击 ", "Click ") + a.optString("name", "");
+            if ("touch".equals(name)) return ClickGuiView.tr("正在操作屏幕 ", "Touching screen ") + a.optString("action", "");
+            if ("screenshot".equals(name)) return ClickGuiView.tr("正在截屏", "Taking screenshot");
+            if ("screen_nodes".equals(name)) return ClickGuiView.tr("正在读取界面控件", "Reading UI nodes");
+            if ("read_map".equals(name)) return ClickGuiView.tr("读取当前地图", "Read map");
+            if ("input_text".equals(name)) return ClickGuiView.tr("输入到 ", "Input to ") + a.optString("name", "");
+            if ("bid_price".equals(name)) return ClickGuiView.tr("输入出价 ", "Enter bid ") + a.optString("price", "");
+            if ("confirm_bid".equals(name)) return ClickGuiView.tr("确认出价", "Confirm bid");
+            if ("give_up_bid".equals(name)) return ClickGuiView.tr("放弃本轮出价", "Give up bid");
+            if ("info_cards".equals(name)) return ClickGuiView.tr("读取情报卡", "Read info cards");
+            if ("info_decide".equals(name)) {
+                String d = "refresh".equals(a.optString("decision")) ? ClickGuiView.tr("刷新", "Refresh") : ClickGuiView.tr("确定", "Confirm");
+                return d + " " + ClickGuiView.tr("情报卡 ", "card ") + a.optString("card", "");
+            }
+            if ("open_bid_history".equals(name)) return ClickGuiView.tr("读取历史出价", "Read bid history");
+            if ("inspect_cell".equals(name)) return ClickGuiView.tr("验宝格子 ", "Inspect cell ") + a.optString("y", "?") + "," + a.optString("x", "?");
+            if ("read_grid_count".equals(name)) return ClickGuiView.tr("读取格子数量", "Read grid count");
+            if ("grid_cells".equals(name)) return ClickGuiView.tr("读取格子内容", "Read grid cells");
+            if ("view_intel_history".equals(name)) return ClickGuiView.tr("查看情报历史", "View intel history");
+            if ("check_intel_now".equals(name)) return ClickGuiView.tr("查看当前情报", "Check current intel");
+            if ("start_monitor".equals(name)) return ClickGuiView.tr("后台运行 ", "Run in background ") + a.optString("tool", "");
+            if ("check_monitor".equals(name)) return ClickGuiView.tr("查询后台任务", "Check background task");
+            if ("web_search".equals(name)) return ClickGuiView.tr("联网搜索 ", "Web search ") + a.optString("query", "");
+        } catch (Throwable ignored) {}
+        return name;
+    }
+
+    private static String readStream(InputStream in) throws Exception {
+        if (in == null) return "";
+        StringBuilder sb = new StringBuilder();
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line).append('\n');
+        }
+        return sb.toString().trim();
+    }
+
+    private static String postJson(String path, JSONObject payload, int readTimeoutMs) {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(bridgeBase + path).openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(3000);
+            conn.setReadTimeout(readTimeoutMs);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            conn.setRequestProperty("User-Agent", "EggyAuctionking-Tools");
+            byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+            try (OutputStream os = conn.getOutputStream()) { os.write(bytes); }
+            int code = conn.getResponseCode();
+            InputStream stream = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
+            String body = readStream(stream);
+            if (code < 200 || code >= 300) {
+                JSONObject err = new JSONObject();
+                err.put("ok", false);
+                err.put("error", "工具桥接服务返回 HTTP " + code + (body.isEmpty() ? "" : "：" + (body.length() > 200 ? body.substring(0, 200) : body)));
+                return err.toString();
+            }
+            return body.isEmpty() ? "{\"ok\":false,\"error\":\"工具桥接服务返回空内容\"}" : body;
+        } catch (Throwable e) {
+            String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            try {
+                JSONObject err = new JSONObject();
+                err.put("ok", false);
+                err.put("error", "无法连接本地工具服务（" + bridgeBase + "）：" + msg);
+                return err.toString();
+            } catch (Throwable ignored) {
+                return "{\"ok\":false,\"error\":\"无法连接本地工具服务\"}";
+            }
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    /**
+     * 执行一个工具调用。会阻塞直到可执行（悬浮窗打开时非 web_search 工具会等待界面关闭）。
+     */
+    public static String execute(String name, String argsJson, Callbacks cb) {
+        if (name == null || name.trim().isEmpty()) return "{\"ok\":false,\"error\":\"缺少工具名\"}";
+        if (!"web_search".equals(name)) {
+            Context ctx = appContext;
+            boolean accessibility = AiPermissions.hasAccessibility(ctx);
+            if (AiEnv.isFormal()) {
+                // 正式包工具全部走应用内原生实现（无障碍控件树/手势/截屏/输入），只需无障碍权限
+                if (!accessibility) {
+                    return "{\"ok\":false,\"error\":\"工具未执行：未获得无障碍权限。请先在 AI 权限页授权后再试。\"}";
+                }
+            } else {
+                boolean capture = AiPermissions.hasScreenCapture(ctx);
+                if (!capture || !accessibility) {
+                    String missing = !capture && !accessibility ? "屏幕录制和无障碍" : !capture ? "屏幕录制" : "无障碍";
+                    return "{\"ok\":false,\"error\":\"工具未执行：未获得" + missing + "权限。请先在 AI 接入页授权后再试。\"}";
+                }
+            }
+        }
+        boolean gated = !"web_search".equals(name);
+        if (gated) {
+            // 安卓 14+：截图走窗口级捕获（不含 overlay）+ 手势期窗口穿透，面板开着也能跑。
+            // 14 以下：面板必须关闭，或处于小窗状态（遮挡小、点击穿透照常）。
+            boolean api34 = android.os.Build.VERSION.SDK_INT >= 34;
+            boolean notified = false;
+            while (ClickGuiView.isGuiVisible() && !ClickGuiView.isMiniMode() && !api34) {
+                if (!notified && cb != null) {
+                    notified = true;
+                    try { cb.onWaiting(name); } catch (Throwable ignored) {}
+                }
+                try { Thread.sleep(120L); } catch (InterruptedException e) {
+                    return "{\"ok\":false,\"error\":\"工具调用已取消\"}";
+                }
+            }
+        }
+        try {
+            JSONObject args;
+            try { args = (argsJson == null || argsJson.trim().isEmpty()) ? new JSONObject() : new JSONObject(argsJson); }
+            catch (Throwable e) { args = new JSONObject(); }
+            if (AiEnv.isFormal()) return AiNativeTools.execute(name, args, cb);
+            JSONObject req = new JSONObject();
+            req.put("name", name);
+            req.put("arguments", args);
+            if ("web_search".equals(name)) {
+                return postJson("/web_search", req, 25000);
+            }
+            String result = postJson("/tool", req, 120000);
+            if ("start_monitor".equals(name)) {
+                try {
+                    JSONObject r = new JSONObject(result);
+                    String taskId = r.optString("task_id", "");
+                    if (!taskId.isEmpty() && "running".equals(r.optString("status", ""))) startWatch(taskId);
+                } catch (Throwable ignored) {}
+            }
+            return result;
+        } catch (Throwable e) {
+            String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            return "{\"ok\":false,\"error\":\"" + msg.replace("\"", "'") + "\"}";
+        }
+    }
+
+    private static void startWatch(final String taskId) {
+        if (!watchedTasks.add(taskId)) return;
+        Thread t = new Thread(() -> {
+            long deadline = System.currentTimeMillis() + 10 * 60 * 1000L;
+            while (System.currentTimeMillis() < deadline) {
+                try { Thread.sleep(700L); } catch (InterruptedException e) { break; }
+                try {
+                    JSONObject req = new JSONObject();
+                    req.put("task_id", taskId);
+                    String res = postJson("/monitor/check", req, 10000);
+                    JSONObject r = new JSONObject(res);
+                    String status = r.optString("status", "running");
+                    if (!"running".equals(status)) {
+                        MonitorListener l = monitorListener;
+                        if (l != null) l.onMonitorDone(taskId, res);
+                        break;
+                    }
+                } catch (Throwable ignored) {
+                    // 桥接服务可能暂时重启，继续等下一次轮询
+                }
+            }
+            watchedTasks.remove(taskId);
+        }, "EggyAuctionking-ToolMonitor");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /**
+     * 确保被动事件轮询线程已启动（幂等，可重复调用）。
+     * UI 层在合适的初始化点调用一次；setPassiveListener 也会顺带触发。
+     */
+    public static void ensurePassiveEvents() {
+        if (passiveRunning) return;
+        synchronized (passiveLock) {
+            if (passiveRunning) return;
+            passiveRunning = true;
+        }
+        Thread t = new Thread(() -> {
+            while (passiveRunning) {
+                boolean formal = AiEnv.isFormal();
+                if (formal && !AiPermissions.hasAccessibility(appContext)) {
+                    try { Thread.sleep(1000L); } catch (InterruptedException e) { break; }
+                    continue;
+                }
+                try { Thread.sleep(formal ? 250L : 700L); } catch (InterruptedException e) { break; }
+                try {
+                    String res;
+                    if (formal) {
+                        // 正式包内嵌 Python：进程内直接拉取被动事件，不访问本地端口
+                        res = AiPython.pollEvents(appContext, passiveLastSeq);
+                    } else {
+                        JSONObject req = new JSONObject();
+                        req.put("after", passiveLastSeq);
+                        res = postJson("/events/poll", req, 10000);
+                    }
+                    if (res == null || res.trim().isEmpty()) continue;
+                    JSONObject r = new JSONObject(res);
+                    if (!r.optBoolean("ok", false)) continue; // 桥接暂不可用：静默重试
+                    long latest = r.optLong("latest", passiveLastSeq);
+                    // 桥接重启判定：epoch（桥接进程启动标识）变化且非空、且新实例游标落后于本地游标
+                    // => seq 已从 1 重新开始，才重置；仅换实例而 seq 继续增大时不误重置、不重复消费。
+                    String epoch = r.optString("epoch", "");
+                    if (epoch != null && !epoch.trim().isEmpty() && !epoch.equals(passiveEpoch)) {
+                        if (latest < passiveLastSeq) passiveLastSeq = 0L;
+                        passiveEpoch = epoch;
+                    }
+                    JSONArray events = r.optJSONArray("events");
+                    if (events != null && events.length() > 0) {
+                        // 按 seq 升序逐条回调
+                        long maxSeq = passiveLastSeq;
+                        for (int i = 0; i < events.length(); i++) {
+                            JSONObject ev = events.optJSONObject(i);
+                            if (ev == null) continue;
+                            long seq = ev.optLong("seq", -1L);
+                            if (seq <= passiveLastSeq) continue;
+                            String content = formatPassiveEvent(ev);
+                            if (content != null && !content.isEmpty()) {
+                                PassiveListener l = passiveListener;
+                                if (l != null) {
+                                    try { l.onPassiveEvent(content); } catch (Throwable ignored) {}
+                                }
+                            }
+                            if (seq > maxSeq) maxSeq = seq;
+                        }
+                        if (maxSeq > passiveLastSeq) passiveLastSeq = maxSeq;
+                    }
+                    if (latest > passiveLastSeq) passiveLastSeq = latest;
+                } catch (Throwable ignored) {
+                    // 桥接服务可能暂时重启或协议未就绪，静默重试，不刷错误、不影响 execute()
+                }
+            }
+        }, "EggyAuctionking-PassiveEvents");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /**
+     * 把桥接事件转成给模型读的中性正文：按 event 类型分派，各自给出中性产品描述。
+     * 未知 event 走 message 中性兜底（保持 v1 行为）。
+     */
+    private static String formatPassiveEvent(JSONObject ev) {
+        try {
+            String event = ev.optString("event", "");
+            if ("choice_cards".equals(event)) {
+                return formatChoiceCards(ev);
+            }
+            if ("intel_revealed".equals(event)) {
+                return formatIntelRevealed(ev);
+            }
+            if ("grid_queried".equals(event)) {
+                return formatGridQueried(ev);
+            }
+            if ("game_start".equals(event) || "game_end".equals(event)) {
+                return formatGameBoundary(ev);
+            }
+            String msg = ev.optString("message", "");
+            return msg == null ? "" : msg.trim();
+        } catch (Throwable ignored) {
+            return ev == null ? "" : ev.optString("message", "");
+        }
+    }
+
+    /** choice_cards：三选一情报卡正文，字段缺失时明确降级、不得编造卡面文字。 */
+    private static String formatChoiceCards(JSONObject ev) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("三选一情报已出现，此时才需要进行选择。");
+        JSONArray cards = ev.optJSONArray("cards");
+        if (cards != null && cards.length() > 0) {
+            for (int i = 0; i < cards.length() && i < 3; i++) {
+                JSONObject c = cards.optJSONObject(i);
+                if (c == null) continue;
+                String text = c.optString("text", c.optString("content", ""));
+                int left = c.optInt("refresh_left", c.optInt("remain", -1));
+                sb.append("\n情报卡").append(i + 1).append("：")
+                  .append(text == null ? "" : text.trim());
+                if (left >= 0) sb.append("（剩余刷新次数 ").append(left).append("）");
+            }
+        } else {
+            String message = ev.optString("message", "");
+            if (message != null && !message.trim().isEmpty()) sb.append("\n").append(message.trim());
+            String note = ev.optString("cards_note", "卡文字暂不可用");
+            sb.append("\n").append(note).append("；不得假设或编造卡面文字。");
+        }
+        // 桥接顶层实际字段为 global_refresh_left（refresh_per_card 为单卡口径）；
+        // refresh_left / remain 仅作旧字段回退，且仅在无卡降级分支输出全局次数。
+        int refreshLeft = ev.optInt("global_refresh_left", -1);
+        if (refreshLeft < 0) refreshLeft = ev.optInt("refresh_left", -1);
+        if (refreshLeft < 0) refreshLeft = ev.optInt("remain", -1);
+        int perCard = ev.optInt("refresh_per_card", -1);
+        if (refreshLeft >= 0 && (cards == null || cards.length() == 0)) {
+            sb.append("\n剩余刷新次数 ").append(refreshLeft);
+            if (perCard >= 0) sb.append("（每张卡 ").append(perCard).append("）");
+        }
+        if (cards != null && cards.length() > 0) {
+            sb.append("\n请据以上卡面文字调用 info_decide 做决定。");
+        } else {
+            sb.append("\n待卡文字可用后再据实选择，本轮不要编造决定。");
+        }
+        return sb.toString();
+    }
+
+    /** intel_revealed：情报揭晓自动链路结果，事件文字即事实来源。 */
+    private static String formatIntelRevealed(JSONObject ev) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("新情报已揭晓并记入累积历史。");
+        String text = ev.optString("text", "");
+        if (text != null && !text.trim().isEmpty()) {
+            sb.append("\n情报文字：").append(text.trim());
+        } else {
+            sb.append("\n情报文字暂不可用；不得假设或编造情报内容。");
+        }
+        int idx = ev.optInt("record_index", -1);
+        int total = ev.optInt("record_total", -1);
+        if (idx >= 0) sb.append("\n记录序号（全局递增）：").append(idx);
+        if (total >= 0) sb.append("\n本局累积记录数：").append(total);
+        sb.append("\n以上事件文字即事实来源，据其决策；如需完整累积历史可调用 view_intel_history。");
+        return sb.toString();
+    }
+
+    /** grid_queried：格子自动查询链路结果，框架已跑完，不重跑、不碰触发时机。 */
+    private static String formatGridQueried(JSONObject ev) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("格子自动查询已完成，结果已覆盖本轮历史。");
+        int roundNo = ev.optInt("round_no", ev.optInt("round", -1));
+        if (roundNo >= 0) sb.append("\n轮次：").append(roundNo);
+        sb.append("\n查询状态：").append(ev.optBoolean("ok", false) ? "成功" : "未成功");
+        String summary = ev.optString("result_summary", "");
+        if (summary != null && !summary.trim().isEmpty()) {
+            sb.append("\n结果摘要：").append(summary.trim());
+        } else {
+            sb.append("\n结果摘要暂不可用；不得假设或编造查询结果。");
+        }
+        sb.append("\n以上为框架自动查询链路的结果，不需要也不得自行重跑查询。");
+        return sb.toString();
+    }
+
+    /** game_start / game_end：开局与结算边界，中性描述，标明上下文已切换。 */
+    private static String formatGameBoundary(JSONObject ev) {
+        StringBuilder sb = new StringBuilder();
+        String msg = ev.optString("message", "");
+        if (msg != null && !msg.trim().isEmpty()) sb.append(msg.trim());
+        else sb.append("game_end".equals(ev.optString("event", "")) ? "本局已结束，进入结算" : "新的一局已开始");
+        String state = ev.optString("state", "");
+        if (!state.trim().isEmpty()) sb.append("\n状态：").append(state.trim());
+        String source = ev.optString("source_png", "");
+        if (!source.trim().isEmpty()) sb.append("\n来源帧：").append(source.trim());
+        long roundTs = ev.optLong("round_ts", 0L);
+        // round_ts 为桥接 e.get("ts") 的 epoch 秒（浮点截断为秒），标注单位避免被当作可读时刻或时长
+        if (roundTs > 0L) sb.append("\n时间（epoch 秒）：").append(roundTs);
+        // room：game_start 事件附带的当前地图信息（房间号/地图名/玩法/品质上限等）。
+        // 渲染失败一律降级，不影响边界正文；game_end 无 room 字段，形态不变。
+        try {
+            JSONObject room = ev.optJSONObject("room");
+            if (room != null && room.optBoolean("ok", false)) {
+                int roomId = room.optInt("room_id", 0);
+                String nameZh = room.optString("name_zh", "");
+                String mode = room.optString("mode", "");
+                StringBuilder head = new StringBuilder("\n当前地图：");
+                if (roomId > 0) head.append(roomId).append(' ');
+                if (nameZh != null && !nameZh.trim().isEmpty()) head.append(nameZh.trim());
+                if (mode != null && !mode.trim().isEmpty()) head.append("（").append(mode.trim()).append("）");
+                if (head.length() > "\n当前地图：".length()) sb.append(head.toString());
+                // 品质上限：按 白→红 顺序读，缺项时写「由服务端开局下发」
+                JSONObject cap = room.optJSONObject("quality_cap");
+                String capLine = formatQualityLine(cap, new String[]{"白", "绿", "蓝", "紫", "金", "红"});
+                sb.append("\n品质上限：").append(capLine == null ? "由服务端开局下发" : capLine);
+                // 藏品总数区间 [min, max]
+                JSONArray sr = room.optJSONArray("sum_range");
+                if (sr != null && sr.length() >= 2) {
+                    sb.append("\n藏品总数区间：[").append(sr.optInt(0)).append(", ").append(sr.optInt(1)).append("]");
+                }
+                // 品质权重（可选）
+                JSONObject qw = room.optJSONObject("quality_weight");
+                String wLine = formatQualityLine(qw, new String[]{"白", "绿", "蓝", "紫", "金", "红"});
+                if (wLine != null) sb.append("\n品质权重：").append(wLine);
+                // 缓存跨局未清时明确来源：ocr 为本局左上绿框「地图名」OCR 出的活文字，
+                // tool/cache 为 read_map 主动指定；不把上一局地图冒充本局识别结果。
+                String roomSource = room.optString("source", "");
+                if ("ocr".equals(roomSource)) {
+                    sb.append("\n地图来源：本局画面左上绿框「地图名」OCR 识别后查房间真值表");
+                } else if (roomSource != null && !roomSource.trim().isEmpty()) {
+                    sb.append("\n地图来源：由 read_map 主动指定（非本局画面 OCR 识别），如需更正可再调 read_map");
+                }
+            } else {
+                sb.append("\n当前地图未知，可主动调用 read_map 指定房间号");
+            }
+        } catch (Throwable ignored) {
+            // 渲染异常不影响正文
+        }
+        sb.append("\n该轮上下文已切换，此前轮次的临时判断不再沿用。");
+        return sb.toString();
+    }
+
+    /** 把六档品质 dict 按给定顺序压成「白15/绿11/…」；入参为空或全缺时返回 null 交由调用方降级。 */
+    private static String formatQualityLine(JSONObject q, String[] order) {
+        if (q == null) return null;
+        StringBuilder b = new StringBuilder();
+        for (String k : order) {
+            if (!q.has(k) || q.isNull(k)) continue;
+            if (b.length() > 0) b.append('/');
+            b.append(k).append(q.optInt(k, 0));
+        }
+        return b.length() > 0 ? b.toString() : null;
+    }
+
+    public static boolean isErrorResult(String result) {
+        if (result == null) return true;
+        String t = result.trim();
+        if (t.isEmpty()) return true;
+        try {
+            JSONObject o = new JSONObject(t);
+            if (o.has("ok") && !o.optBoolean("ok", true)) return true;
+            if (o.has("status") && "error".equals(o.optString("status", ""))) return true;
+        } catch (Throwable ignored) {}
+        return t.startsWith("Error") || t.startsWith("Traceback");
+    }
+
+    public static String summarize(String result, int maxLen) {
+        if (result == null) return "";
+        String t = result.replaceAll("\\s+", " ").trim();
+        if (t.length() > maxLen) t = t.substring(0, maxLen) + "…";
+        return t;
+    }
+}

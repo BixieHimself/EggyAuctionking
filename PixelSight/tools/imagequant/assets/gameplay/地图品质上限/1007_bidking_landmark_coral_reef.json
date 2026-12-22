@@ -1,0 +1,46 @@
+{
+  "房间ID": 1007,
+  "名称键": "AUCTION_ROOM_NAME_1007",
+  "地图资源": {
+    "建筑": "gui2/bidking/map_building/bidking_landmark_coral_reef.png",
+    "缩略图": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_card_bg_03.png",
+    "背景": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_03.png",
+    "标记": "gui2/bidking/map_building/bidking_choose_map_difficulty2.png",
+    "摆位": [
+      0.4655,
+      0.766
+    ]
+  },
+  "房间档位": 4,
+  "进入费用": 20000,
+  "起拍价": 0,
+  "轮数": 5,
+  "玩家数": 4,
+  "每轮验宝次数": 3,
+  "情报轮次": [
+    2,
+    4
+  ],
+  "品质上限": {
+    "白": 10,
+    "绿": 12,
+    "蓝": 10,
+    "紫": 15,
+    "金": 10,
+    "红": 5
+  },
+  "品质权重": {
+    "白": 23,
+    "绿": 30,
+    "蓝": 25,
+    "紫": 12,
+    "金": 6,
+    "红": 4
+  },
+  "藏品总数区间": [
+    25,
+    40
+  ],
+  "藏品种类数": 6,
+  "备注": null
+}

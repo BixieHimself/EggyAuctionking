@@ -1,0 +1,890 @@
+package com.pixelsight.ai;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.AssetManager;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 正式版（自包含包）的应用内原生工具执行器：不经过任何本地端口 / 127 桥接。
+ * 能力来源：
+ *  - 无障碍服务（控件树 dumpNodes、同步手势 performTouchSync、原生截屏 takeScreenshotSync、文本输入 setTextByRef）
+ *  - 用户配置的搜索密钥（设置 > AI接入 > 搜索密钥，直连 Exa / Tavily）
+ *  - 包内静态房间真值（assets/rooms/*.json）
+ * 纯画面识图类工具（格子矩阵/验宝/情报卡自动读取等）在正式版明确降级报错，由模型用 screenshot + 自身视觉判断。
+ */
+public final class AiNativeTools {
+    private AiNativeTools() {}
+
+    private static final long NODE_TTL_MS = 10_000L;
+    private static final Object regLock = new Object();
+    private static final Map<Integer, int[]> nodeCenters = new HashMap<>();
+    private static long nodeRegTs = 0L;
+
+    private static final Object monLock = new Object();
+    private static final Map<String, JSONObject> monitors = new HashMap<>();
+    private static int monSeq = 0;
+
+    private static final String[][] ROOM_NAMES = {
+            {"1001", "潮玩工坊", "喊价模式，低档"},
+            {"1002", "船骨海湾", "喊价模式，中档"},
+            {"1003", "占星高塔", "显示价格与排名"},
+            {"1004", "时空迷城", "显示价格与排名"},
+            {"1005", "奇幻剧场", "显示价格与排名"},
+            {"1006", "辉光之庭", "显示价格与排名，最贵档"},
+            {"1007", "玫瑰古堡", "仅显示排名"},
+            {"1008", "魔法学院", "仅显示排名"},
+    };
+
+    public static String execute(String name, JSONObject args, AiTools.Callbacks cb) {
+        JSONObject out = new JSONObject();
+        try {
+            if (args == null) args = new JSONObject();
+            if ("screen_nodes".equals(name)) return screenNodes(args);
+            if ("touch".equals(name)) return touch(args);
+            if ("screenshot".equals(name)) return screenshot();
+            if ("snapshot".equals(name)) return snapshot();
+            if ("read".equals(name)) return read(args);
+            if ("click".equals(name)) return clickByName(args);
+            if ("input_text".equals(name)) return inputText(args);
+            if ("confirm_bid".equals(name)) return clickFirst(new String[]{"确认出价", "确认", "确定"}, "确认出价");
+            if ("give_up_bid".equals(name)) return clickFirst(new String[]{"本轮弃权", "弃权"}, "本轮弃权");
+            if ("open_bid_history".equals(name)) return openBidHistory();
+            if ("info_decide".equals(name)) return infoDecide(args);
+            if ("bid_price".equals(name)) return bidPrice(args);
+            if ("view_intel_history".equals(name)) {
+                String py = AiPython.callTool(AiEnv.context(), name, args.toString());
+                return py != null ? py : viewIntelHistory();
+            }
+            if ("read_map".equals(name)) return readMap(args);
+            if ("start_monitor".equals(name)) return startMonitor(args);
+            if ("check_monitor".equals(name)) return checkMonitor(args);
+            if ("web_search".equals(name)) return webSearch(args);
+            if ("inspect_cell".equals(name) || "read_grid_count".equals(name) || "grid_cells".equals(name)
+                    || "check_intel_now".equals(name) || "info_cards".equals(name)) {
+                String py = AiPython.callTool(AiEnv.context(), name, args.toString());
+                if (py != null) return py;
+                out.put("ok", false);
+                out.put("error", "内嵌识图引擎暂不可用（" + AiPython.lastError() + "）；请改用 screenshot 查看画面或 screen_nodes 读取界面控件，再自行判断");
+                return out.toString();
+            }
+            out.put("ok", false);
+            out.put("error", "未知工具：" + name);
+        } catch (Throwable e) {
+            try {
+                out = new JSONObject();
+                out.put("ok", false);
+                out.put("error", e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()));
+            } catch (Throwable ignored) {}
+        }
+        return out.toString();
+    }
+
+    // ---------- 基础：无障碍服务 / 控件树注册表 ----------
+
+    private static AiAccessibilityService svc() {
+        return AiAccessibilityService.instance;
+    }
+
+    private static JSONArray dump(int max) {
+        AiAccessibilityService s = svc();
+        if (s == null) return null;
+        JSONArray arr = s.dumpNodes(max);
+        refreshRegistry(arr);
+        return arr;
+    }
+
+    private static void refreshRegistry(JSONArray nodes) {
+        if (nodes == null) return;
+        synchronized (regLock) {
+            nodeCenters.clear();
+            for (int i = 0; i < nodes.length(); i++) {
+                JSONObject n = nodes.optJSONObject(i);
+                if (n == null) continue;
+                JSONArray c = n.optJSONArray("center");
+                if (c == null || c.length() < 2) continue;
+                nodeCenters.put(n.optInt("ref", -1), new int[]{c.optInt(0), c.optInt(1)});
+            }
+            nodeRegTs = System.currentTimeMillis();
+        }
+    }
+
+    private static int[] refCenter(int ref) {
+        synchronized (regLock) {
+            if (System.currentTimeMillis() - nodeRegTs > NODE_TTL_MS) return null;
+            int[] c = nodeCenters.get(ref);
+            return c == null ? null : new int[]{c[0], c[1]};
+        }
+    }
+
+    private static int parseIntSafe(Object o, int def) {
+        try {
+            if (o == null) return def;
+            if (o instanceof Number) return ((Number) o).intValue();
+            return Integer.parseInt(String.valueOf(o).trim());
+        } catch (Throwable t) {
+            return def;
+        }
+    }
+
+    private static int[] centerOf(JSONObject node) {
+        if (node == null) return null;
+        JSONArray c = node.optJSONArray("center");
+        if (c == null || c.length() < 2) return null;
+        return new int[]{c.optInt(0), c.optInt(1)};
+    }
+
+    private static int[] boundsOf(JSONObject node) {
+        if (node == null) return null;
+        JSONArray c = node.optJSONArray("bounds");
+        if (c == null || c.length() < 4) return null;
+        return new int[]{c.optInt(0), c.optInt(1), c.optInt(2), c.optInt(3)};
+    }
+
+    private static boolean isEmptyText(String s) {
+        return s == null || s.trim().isEmpty();
+    }
+
+    private static String nodeText(JSONObject n) {
+        if (n == null) return "";
+        String t = n.optString("text", "");
+        return t == null ? "" : t.trim();
+    }
+
+    /** 按名称找节点：先精确、再包含；可点击优先、文字节点优先。 */
+    private static JSONObject findByName(JSONArray nodes, String name) {
+        if (nodes == null || isEmptyText(name)) return null;
+        String q = name.trim().toLowerCase();
+        JSONObject contains = null;
+        JSONObject containsClickable = null;
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.optJSONObject(i);
+            if (n == null) continue;
+            String t = nodeText(n).toLowerCase();
+            if (t.isEmpty()) continue;
+            if (t.equals(q)) return n;
+            if (t.contains(q)) {
+                if (contains == null) contains = n;
+                if (n.optBoolean("clickable", false)) containsClickable = n;
+            }
+        }
+        return containsClickable != null ? containsClickable : contains;
+    }
+
+    private static JSONObject findClickableByKeywords(JSONArray nodes, String[] keywords) {
+        if (nodes == null || keywords == null) return null;
+        for (String kw : keywords) {
+            String k = kw.toLowerCase();
+            for (int pass = 0; pass < 2; pass++) {
+                for (int i = 0; i < nodes.length(); i++) {
+                    JSONObject n = nodes.optJSONObject(i);
+                    if (n == null) continue;
+                    if (pass == 0 && !n.optBoolean("clickable", false)) continue;
+                    String t = nodeText(n).toLowerCase();
+                    if (t.isEmpty()) continue;
+                    if (t.contains(k)) return n;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean tapCenter(JSONObject node) {
+        AiAccessibilityService s = svc();
+        if (s == null) return false;
+        int[] c = centerOf(node);
+        if (c == null) return false;
+        try {
+            JSONObject spec = new JSONObject();
+            spec.put("action", "tap");
+            spec.put("x1", c[0]);
+            spec.put("y1", c[1]);
+            spec.put("duration_ms", 16L);
+            return s.performTouchSync(spec);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static String err(String msg) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("ok", false);
+            o.put("error", msg);
+            return o.toString();
+        } catch (Throwable t) {
+            return "{\"ok\":false,\"error\":\"unknown\"}";
+        }
+    }
+
+    // ---------- 工具实现 ----------
+
+    private static String screenNodes(JSONObject args) throws Exception {
+        int max = Math.max(1, Math.min(120, args.optInt("max_nodes", 60)));
+        JSONArray nodes = dump(max);
+        if (nodes == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("node_count", nodes.length());
+        out.put("nodes", nodes);
+        return out.toString();
+    }
+
+    private static String touch(JSONObject args) throws Exception {
+        AiAccessibilityService s = svc();
+        if (s == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        String action = args.optString("action", "").trim();
+        if (!"tap".equals(action) && !"swipe".equals(action) && !"long_press".equals(action)) {
+            return err("action 必须是 tap|swipe|long_press");
+        }
+        double x1, y1, x2 = 0, y2 = 0;
+        Object r1 = args.opt("ref1");
+        if (r1 != null && !"null".equals(String.valueOf(r1)) && !String.valueOf(r1).trim().isEmpty()) {
+            int[] pt = refCenter(parseIntSafe(r1, -1));
+            if (pt == null) return err("ref1/ref2 对应控件不存在或已过期，请重新 screen_nodes");
+            x1 = pt[0];
+            y1 = pt[1];
+        } else {
+            if (args.opt("x1") == null || args.opt("y1") == null) return err("x1/y1 必须为数值");
+            x1 = args.optDouble("x1", Double.NaN);
+            y1 = args.optDouble("y1", Double.NaN);
+            if (Double.isNaN(x1) || Double.isNaN(y1)) return err("x1/y1 必须为数值");
+        }
+        if ("swipe".equals(action)) {
+            Object r2 = args.opt("ref2");
+            if (r2 != null && !"null".equals(String.valueOf(r2)) && !String.valueOf(r2).trim().isEmpty()) {
+                int[] pt = refCenter(parseIntSafe(r2, -1));
+                if (pt == null) return err("ref1/ref2 对应控件不存在或已过期，请重新 screen_nodes");
+                x2 = pt[0];
+                y2 = pt[1];
+            } else {
+                x2 = args.optDouble("x2", Double.NaN);
+                y2 = args.optDouble("y2", Double.NaN);
+                if (Double.isNaN(x2) || Double.isNaN(y2)) return err("swipe 需提供数值 x2/y2");
+            }
+        }
+        long durationMs;
+        Object dm = args.opt("duration_ms");
+        if (dm != null && !"null".equals(String.valueOf(dm)) && !String.valueOf(dm).trim().isEmpty()) {
+            durationMs = args.optLong("duration_ms", 0);
+            if (durationMs <= 0) return err("duration_ms 必须为整数");
+        } else {
+            String speed = args.optString("speed", "");
+            if ("swipe".equals(action) && "fast".equals(speed)) durationMs = 150;
+            else if ("swipe".equals(action) && "slow".equals(speed)) durationMs = 600;
+            else if ("swipe".equals(action)) durationMs = 300;
+            else if ("long_press".equals(action)) durationMs = 600;
+            else durationMs = 16;
+        }
+        JSONObject spec = new JSONObject();
+        spec.put("action", action);
+        spec.put("x1", x1);
+        spec.put("y1", y1);
+        if ("swipe".equals(action)) {
+            spec.put("x2", x2);
+            spec.put("y2", y2);
+        }
+        spec.put("duration_ms", durationMs);
+        boolean ok = s.performTouchSync(spec);
+        JSONObject out = new JSONObject();
+        out.put("ok", ok);
+        if (!ok) {
+            out.put("error", "手势未完成（被系统取消或无障碍服务未连接）");
+        } else {
+            out.put("action", action);
+            out.put("x1", x1);
+            out.put("y1", y1);
+            if ("swipe".equals(action)) {
+                out.put("x2", x2);
+                out.put("y2", y2);
+            }
+            out.put("duration_ms", durationMs);
+        }
+        return out.toString();
+    }
+
+    private static String screenshot() throws Exception {
+        AiAccessibilityService s = svc();
+        if (s == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        // 安卓 14+：窗口级截图不含悬浮窗，面板/小窗开着也能截到真实游戏画面。
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            JSONObject w = s.takeScreenshotOfWindowSync();
+            if (w.optBoolean("ok", false)) {
+                w.put("note", "当前屏快照（窗口级，不含悬浮窗）");
+                return w.toString();
+            }
+            // 窗口级失败（如目标窗口不可截）时回退整屏截图，避免工具直接不可用
+        }
+        JSONObject r = s.takeScreenshotSync();
+        if (r.optBoolean("ok", false)) r.put("note", "当前屏快照");
+        return r.toString();
+    }
+
+    private static String snapshot() throws Exception {
+        JSONArray nodes = dump(120);
+        if (nodes == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        Context ctx = AiEnv.context();
+        int w = 0, h = 0;
+        if (ctx != null) {
+            try {
+                android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+                w = dm.widthPixels;
+                h = dm.heightPixels;
+            } catch (Throwable ignored) {}
+        }
+        JSONArray obs = new JSONArray();
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.optJSONObject(i);
+            if (n == null) continue;
+            String text = nodeText(n);
+            if (text.isEmpty() && !n.optBoolean("clickable", false)) continue;
+            JSONObject o = new JSONObject();
+            o.put("name", text);
+            o.put("text", text);
+            o.put("type", n.optString("type", ""));
+            o.put("center", n.optJSONArray("center"));
+            o.put("bounds", n.optJSONArray("bounds"));
+            o.put("clickable", n.optBoolean("clickable", false));
+            o.put("ref", n.optInt("ref", -1));
+            obs.put(o);
+        }
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("page_guess", "unknown");
+        List<Integer> canvas = new ArrayList<>();
+        canvas.add(w);
+        canvas.add(h);
+        out.put("canvas", new JSONArray(canvas));
+        out.put("observations", obs);
+        out.put("source", "accessibility");
+        out.put("note", "正式版无画面识图引擎，observations 来自无障碍控件树（文字与可点击组件）；画面细节请用 screenshot");
+        return out.toString();
+    }
+
+    private static String read(JSONObject args) throws Exception {
+        String name = args.optString("name", "").trim();
+        JSONArray nodes = dump(120);
+        if (nodes == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        JSONObject hit = findByName(nodes, name);
+        if (hit == null) return err("未找到组件：" + name + "（可先 screen_nodes 查看当前界面）");
+        StringBuilder sb = new StringBuilder(nodeText(hit));
+        int[] b = boundsOf(hit);
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.optJSONObject(i);
+            if (n == null || n == hit) continue;
+            int[] nb = boundsOf(n);
+            if (b != null && nb != null && nb[0] >= b[0] && nb[1] >= b[1] && nb[2] <= b[2] && nb[3] <= b[3]) {
+                String t = nodeText(n);
+                if (!t.isEmpty() && sb.indexOf(t) < 0) sb.append(' ').append(t);
+            }
+        }
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("name", name);
+        out.put("text", sb.toString().trim());
+        out.put("center", hit.optJSONArray("center"));
+        out.put("bounds", hit.optJSONArray("bounds"));
+        out.put("ref", hit.optInt("ref", -1));
+        return out.toString();
+    }
+
+    private static String clickByName(JSONObject args) throws Exception {
+        String name = args.optString("name", "").trim();
+        JSONArray nodes = dump(120);
+        if (nodes == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        JSONObject hit = findByName(nodes, name);
+        if (hit == null) return err("未找到组件：" + name + "（可先 screen_nodes 查看当前界面）");
+        int[] c = centerOf(hit);
+        if (c == null) return err("组件缺少坐标：" + name);
+        if (!tapCenter(hit)) return err("点击手势未完成：" + name);
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("action", "click");
+        out.put("name", name);
+        out.put("clicked", nodeText(hit));
+        List<Integer> pt = new ArrayList<>();
+        pt.add(c[0]);
+        pt.add(c[1]);
+        out.put("center", new JSONArray(pt));
+        return out.toString();
+    }
+
+    private static String inputText(JSONObject args) throws Exception {
+        String name = args.optString("name", "").trim();
+        String text = args.optString("text", "");
+        JSONArray nodes = dump(120);
+        if (nodes == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        JSONObject hit = null;
+        JSONObject editable = null;
+        String q = name.toLowerCase();
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.optJSONObject(i);
+            if (n == null || !n.optBoolean("editable", false)) continue;
+            if (editable == null) editable = n;
+            String t = nodeText(n).toLowerCase();
+            if (!q.isEmpty() && (t.equals(q) || t.contains(q))) {
+                hit = n;
+                break;
+            }
+        }
+        if (hit == null && q.isEmpty()) hit = editable;
+        if (hit == null) return err("未找到可输入组件：" + name + "（可先 screen_nodes 确认可输入控件）");
+        AiAccessibilityService s = svc();
+        if (s == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        tapCenter(hit);
+        try { Thread.sleep(200L); } catch (InterruptedException ignored) {}
+        boolean ok = s.setTextByRef(hit.optInt("ref", -1), text);
+        JSONObject out = new JSONObject();
+        out.put("ok", ok);
+        if (!ok) out.put("error", "输入失败：系统拒绝向该控件设置文本");
+        else {
+            out.put("name", name);
+            out.put("text", text);
+        }
+        return out.toString();
+    }
+
+    private static String clickFirst(String[] keywords, String label) throws Exception {
+        JSONArray nodes = dump(120);
+        if (nodes == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        JSONObject hit = findClickableByKeywords(nodes, keywords);
+        if (hit == null) return err("未找到按钮：" + label + "（可先 screen_nodes 查看当前界面后用 touch）");
+        if (!tapCenter(hit)) return err("点击手势未完成：" + label);
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("clicked", nodeText(hit));
+        out.put("center", hit.optJSONArray("center"));
+        return out.toString();
+    }
+
+    private static String openBidHistory() throws Exception {
+        JSONArray nodes = dump(120);
+        if (nodes == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        JSONObject hit = findClickableByKeywords(nodes, new String[]{"历史出价"});
+        if (hit == null) return err("未找到按钮：历史出价（可先 screen_nodes 查看当前界面后用 touch）");
+        if (!tapCenter(hit)) return err("点击手势未完成：历史出价");
+        try { Thread.sleep(900L); } catch (InterruptedException ignored) {}
+        JSONArray after = dump(120);
+        StringBuilder sb = new StringBuilder();
+        JSONArray lines = new JSONArray();
+        if (after != null) {
+            for (int i = 0; i < after.length(); i++) {
+                JSONObject n = after.optJSONObject(i);
+                if (n == null) continue;
+                String t = nodeText(n);
+                if (t.isEmpty()) continue;
+                if (sb.indexOf(t) < 0) {
+                    sb.append(t).append('\n');
+                    lines.put(t);
+                }
+            }
+        }
+        AiAccessibilityService s = svc();
+        if (s != null) {
+            try { s.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); } catch (Throwable ignored) {}
+        }
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("table_text", sb.toString().trim());
+        out.put("lines", lines);
+        out.put("note", "已返回上一页");
+        return out.toString();
+    }
+
+    private static String infoDecide(JSONObject args) throws Exception {
+        int card = Math.max(1, Math.min(3, args.optInt("card", 1)));
+        String decision = args.optString("decision", "confirm");
+        boolean refresh = "refresh".equals(decision);
+        String[] kw = refresh ? new String[]{"刷新", "换一张", "换"} : new String[]{"确定", "确认", "选择"};
+        JSONArray nodes = dump(120);
+        if (nodes == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        List<JSONObject> hits = new ArrayList<>();
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.optJSONObject(i);
+            if (n == null || !n.optBoolean("clickable", false)) continue;
+            String t = nodeText(n);
+            if (t.isEmpty()) continue;
+            for (String k : kw) {
+                if (t.contains(k)) {
+                    hits.add(n);
+                    break;
+                }
+            }
+        }
+        if (hits.isEmpty()) return err("未找到情报卡操作按钮（刷新/确定）；请先 screen_nodes 查看当前界面后用 touch");
+        Collections.sort(hits, new Comparator<JSONObject>() {
+            @Override public int compare(JSONObject a, JSONObject b) {
+                int[] ca = centerOf(a);
+                int[] cb = centerOf(b);
+                if (ca == null || cb == null) return 0;
+                if (ca[1] != cb[1]) return ca[1] - cb[1];
+                return ca[0] - cb[0];
+            }
+        });
+        JSONObject target = hits.get(Math.min(hits.size() - 1, card - 1));
+        if (!tapCenter(target)) return err("点击手势未完成：情报卡操作");
+        try { Thread.sleep(600L); } catch (InterruptedException ignored) {}
+        JSONArray after = dump(120);
+        JSONArray texts = new JSONArray();
+        StringBuilder sb = new StringBuilder();
+        if (after != null) {
+            for (int i = 0; i < after.length(); i++) {
+                JSONObject n = after.optJSONObject(i);
+                if (n == null) continue;
+                String t = nodeText(n);
+                if (t.isEmpty() || sb.indexOf(t) >= 0) continue;
+                sb.append(t).append('\n');
+                texts.put(t);
+            }
+        }
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("card", card);
+        out.put("decision", decision);
+        out.put("clicked", nodeText(target));
+        out.put("texts", texts);
+        out.put("note", "已执行并刷新界面文字；请据 texts 判断");
+        return out.toString();
+    }
+
+    private static String bidPrice(JSONObject args) throws Exception {
+        int price = args.optInt("price", 0);
+        boolean reset = args.optBoolean("reset", false);
+        if (price <= 0) return err("price 必须为正整数最终价");
+        AiAccessibilityService s = svc();
+        if (s == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        JSONArray nodes = dump(120);
+        if (nodes == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        Map<String, JSONObject> keys = collectDigitKeys(nodes);
+        if (keys.size() < 10) {
+            // 尝试打开输入界面：点含「出价」的可点击节点
+            JSONObject opener = findClickableByKeywords(nodes, new String[]{"出价", "输入"});
+            if (opener != null) {
+                tapCenter(opener);
+                try { Thread.sleep(500L); } catch (InterruptedException ignored) {}
+                nodes = dump(120);
+                if (nodes != null) keys = collectDigitKeys(nodes);
+            }
+        }
+        if (keys.size() < 10) {
+            return err("未找到数字键盘控件（需要 0-9 数字按钮）；请先 screen_nodes 确认出价输入界面已打开，再用 touch 逐键点击");
+        }
+        if (reset) {
+            JSONObject clear = findClickableByKeywords(nodes, new String[]{"清空", "清除", "C"});
+            if (clear != null) {
+                tapCenter(clear);
+                try { Thread.sleep(150L); } catch (InterruptedException ignored) {}
+            }
+        }
+        String digits = String.valueOf(price);
+        for (int i = 0; i < digits.length(); i++) {
+            JSONObject k = keys.get(String.valueOf(digits.charAt(i)));
+            if (k == null) return err("数字键盘缺少按键：" + digits.charAt(i));
+            if (!tapCenter(k)) return err("按键手势未完成：" + digits.charAt(i));
+            try { Thread.sleep(140L); } catch (InterruptedException ignored) {}
+        }
+        JSONArray after = dump(120);
+        if (after != null) {
+            JSONObject done = findClickableByKeywords(after, new String[]{"确定", "完成", "回车", "收起", "OK"});
+            if (done != null) {
+                tapCenter(done);
+                try { Thread.sleep(150L); } catch (InterruptedException ignored) {}
+            }
+        }
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("price", price);
+        out.put("reset", reset);
+        out.put("note", "已按数字键盘输入最终价并尝试收起键盘；不会自动点确认出价，请核对后再调 confirm_bid");
+        return out.toString();
+    }
+
+    private static Map<String, JSONObject> collectDigitKeys(JSONArray nodes) {
+        Map<String, JSONObject> keys = new HashMap<>();
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.optJSONObject(i);
+            if (n == null || !n.optBoolean("clickable", false)) continue;
+            String t = nodeText(n);
+            if (t.length() == 1 && t.charAt(0) >= '0' && t.charAt(0) <= '9' && !keys.containsKey(t)) {
+                keys.put(t, n);
+            }
+        }
+        return keys;
+    }
+
+    private static String viewIntelHistory() throws Exception {
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("records", new JSONArray());
+        out.put("total", 0);
+        out.put("note", "正式版无自动情报记录；情报请通过 screenshot / screen_nodes 主动读取");
+        return out.toString();
+    }
+
+    private static String readMap(JSONObject args) throws Exception {
+        int rid = args.optInt("room_id", 0);
+        if (rid <= 0) return err("请传 room_id（999/1000/1001-1008）；正式版不做自动开局识别");
+        if (rid != 999 && rid != 1000 && (rid < 1001 || rid > 1008)) {
+            return err("room_id 不在 999/1000/1001-1008 范围内");
+        }
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("room_id", rid);
+        out.put("source", "tool");
+        for (String[] row : ROOM_NAMES) {
+            if (row[0].equals(String.valueOf(rid))) {
+                out.put("name_zh", row[1]);
+                out.put("mode", row[2]);
+                break;
+            }
+        }
+        if (rid == 999 || rid == 1000) {
+            out.put("note", "999/1000 的品质上限由服务端开局下发，静态表不持有");
+            return out.toString();
+        }
+        Context ctx = AiEnv.context();
+        if (ctx == null) return err("应用上下文不可用");
+        try {
+            AssetManager am = ctx.getAssets();
+            String[] files = am.list("rooms");
+            String match = null;
+            if (files != null) {
+                for (String f : files) {
+                    if (f.startsWith(rid + "_") && f.endsWith(".json")) {
+                        match = f;
+                        break;
+                    }
+                }
+            }
+            if (match == null) return err("未找到房间真值：" + rid);
+            InputStream is = am.open("rooms/" + match);
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+            is.close();
+            JSONObject j = new JSONObject(new String(bos.toByteArray(), StandardCharsets.UTF_8));
+            if (j.has("品质上限")) out.put("quality_cap", j.opt("品质上限"));
+            if (j.has("品质权重")) out.put("quality_weight", j.opt("品质权重"));
+            if (j.has("藏品总数区间")) out.put("sum_range", j.opt("藏品总数区间"));
+            return out.toString();
+        } catch (Throwable t) {
+            return err("读取房间真值失败：" + t.getClass().getSimpleName());
+        }
+    }
+
+    private static String startMonitor(JSONObject args) throws Exception {
+        String tool = args.optString("tool", "").trim();
+        if (tool.isEmpty() || "start_monitor".equals(tool) || "check_monitor".equals(tool) || "web_search".equals(tool)) {
+            return err("start_monitor 需要可后台执行的工具名");
+        }
+        JSONObject subArgs = args.optJSONObject("args");
+        if (subArgs == null) subArgs = new JSONObject();
+        final String taskId;
+        synchronized (monLock) {
+            monSeq++;
+            taskId = "mon_" + System.currentTimeMillis() + "_" + monSeq;
+            JSONObject m = new JSONObject();
+            m.put("status", "running");
+            m.put("tool", tool);
+            m.put("note", args.optString("note", ""));
+            monitors.put(taskId, m);
+        }
+        final String tname = tool;
+        final JSONObject targs = subArgs;
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() {
+                JSONObject m = new JSONObject();
+                String res = "{\"ok\":false,\"error\":\"unknown\"}";
+                try {
+                    res = execute(tname, targs, null);
+                    JSONObject r = new JSONObject(res);
+                    boolean ok = r.optBoolean("ok", true);
+                    m.put("status", ok ? "done" : "error");
+                    m.put("result", res);
+                    if (!ok) m.put("error", r.optString("error", ""));
+                } catch (Throwable e) {
+                    try {
+                        m.put("status", "error");
+                        m.put("error", String.valueOf(e));
+                    } catch (Throwable ignored) {}
+                }
+                synchronized (monLock) { monitors.put(taskId, m); }
+                AiTools.MonitorListener l = AiTools.monitorListener;
+                if (l != null) {
+                    try { l.onMonitorDone(taskId, res); } catch (Throwable ignored) {}
+                }
+            }
+        }, "EggyAuctionking-NativeMonitor");
+        t.setDaemon(true);
+        t.start();
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("status", "running");
+        out.put("task_id", taskId);
+        out.put("tool", tool);
+        out.put("note", args.optString("note", ""));
+        return out.toString();
+    }
+
+    private static String checkMonitor(JSONObject args) throws Exception {
+        String taskId = args.optString("task_id", "").trim();
+        JSONObject m;
+        synchronized (monLock) { m = monitors.get(taskId); }
+        if (m == null) return err("未找到后台任务：" + taskId);
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("task_id", taskId);
+        for (java.util.Iterator<String> it = m.keys(); it.hasNext(); ) {
+            String k = it.next();
+            out.put(k, m.opt(k));
+        }
+        return out.toString();
+    }
+
+    // ---------- 联网搜索：正式版直连 provider（用户自填密钥） ----------
+
+    private static String webSearch(JSONObject args) throws Exception {
+        String query = args.optString("query", "").trim();
+        if (query.isEmpty() || query.length() > 1000) return err("query 需为 1–1000 字");
+        Context ctx = AiEnv.context();
+        if (ctx == null) return err("应用上下文不可用");
+        SharedPreferences sp = ctx.getSharedPreferences("pixelsight_ai", Context.MODE_PRIVATE);
+        String key = sp.getString("web_search_key", "");
+        key = key == null ? "" : key.trim();
+        String provider = args.optString("provider", "").trim().toLowerCase();
+        if (provider.isEmpty()) {
+            provider = sp.getString("web_search_provider", "exa");
+            provider = provider == null ? "" : provider.trim().toLowerCase();
+        }
+        if (provider.isEmpty()) provider = "exa";
+        if (key.isEmpty()) {
+            return err("未配置搜索密钥：请到 设置 > AI接入 > 搜索密钥 填写（Exa 或 Tavily 的 API Key）");
+        }
+        if ("tavily".equals(provider)) return webSearchTavily(key, query);
+        if (!"exa".equals(provider)) provider = "exa";
+        return webSearchExa(key, query);
+    }
+
+    private static String httpJson(String method, String urlStr, Map<String, String> headers, JSONObject body, int readTimeoutMs) throws Exception {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(urlStr).openConnection();
+            conn.setRequestMethod(method);
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(readTimeoutMs);
+            if (headers != null) {
+                for (Map.Entry<String, String> e : headers.entrySet()) conn.setRequestProperty(e.getKey(), e.getValue());
+            }
+            if (body != null) {
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+                OutputStream os = conn.getOutputStream();
+                os.write(bytes);
+                os.close();
+            }
+            int code = conn.getResponseCode();
+            InputStream in = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
+            StringBuilder sb = new StringBuilder();
+            if (in != null) {
+                BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line).append('\n');
+                br.close();
+            }
+            String text = sb.toString().trim();
+            if (code < 200 || code >= 300) {
+                String brief = text.length() > 200 ? text.substring(0, 200) : text;
+                throw new RuntimeException("搜索服务返回 HTTP " + code + (brief.isEmpty() ? "" : "：" + brief));
+            }
+            return text;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static String webSearchExa(String key, String query) throws Exception {
+        JSONObject body = new JSONObject();
+        body.put("query", query);
+        body.put("numResults", 8);
+        JSONObject textCfg = new JSONObject();
+        textCfg.put("maxCharacters", 1200);
+        JSONObject contents = new JSONObject();
+        contents.put("text", textCfg);
+        body.put("contents", contents);
+        Map<String, String> headers = new HashMap<>();
+        headers.put("x-api-key", key);
+        headers.put("User-Agent", "EggyAuctionking-Tools");
+        String raw = httpJson("POST", "https://api.exa.ai/search", headers, body, 20000);
+        JSONObject root = new JSONObject(raw);
+        JSONArray rows = root.optJSONArray("results");
+        JSONArray results = new JSONArray();
+        if (rows != null) {
+            for (int i = 0; i < rows.length() && i < 8; i++) {
+                JSONObject item = rows.optJSONObject(i);
+                if (item == null) continue;
+                JSONObject r = new JSONObject();
+                r.put("title", item.optString("title", ""));
+                r.put("url", item.optString("url", ""));
+                r.put("snippet", item.optString("text", ""));
+                String published = item.optString("publishedDate", "");
+                if (!published.isEmpty()) r.put("published", published);
+                results.put(r);
+            }
+        }
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("provider", "exa");
+        out.put("query", query);
+        out.put("results", results);
+        return out.toString();
+    }
+
+    private static String webSearchTavily(String key, String query) throws Exception {
+        JSONObject body = new JSONObject();
+        body.put("api_key", key);
+        body.put("query", query);
+        body.put("max_results", 8);
+        Map<String, String> headers = new HashMap<>();
+        headers.put("User-Agent", "EggyAuctionking-Tools");
+        String raw = httpJson("POST", "https://api.tavily.com/search", headers, body, 20000);
+        JSONObject root = new JSONObject(raw);
+        JSONArray rows = root.optJSONArray("results");
+        JSONArray results = new JSONArray();
+        if (rows != null) {
+            for (int i = 0; i < rows.length() && i < 8; i++) {
+                JSONObject item = rows.optJSONObject(i);
+                if (item == null) continue;
+                JSONObject r = new JSONObject();
+                r.put("title", item.optString("title", ""));
+                r.put("url", item.optString("url", ""));
+                r.put("snippet", item.optString("content", ""));
+                results.put(r);
+            }
+        }
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("provider", "tavily");
+        out.put("query", query);
+        out.put("results", results);
+        return out.toString();
+    }
+}

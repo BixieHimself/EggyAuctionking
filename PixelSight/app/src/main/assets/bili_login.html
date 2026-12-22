@@ -1,0 +1,1542 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Bilibili Login</title>
+<script>
+(function () {
+  try {
+    var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  } catch (e) {}
+})();
+</script>
+<style>/*__PICO_CSS__*/</style>
+<style>
+  :root {
+    --paper: #f7f5f2;
+    --paper-2: #eeece7;
+    --ink: #17181a;
+    --ink-2: #34383f;
+    --muted: #6c717a;
+    --line: rgba(23, 24, 26, .11);
+    --line-strong: rgba(23, 24, 26, .22);
+    --accent: #cf4a69;
+    --success: #1f7a55;
+    --danger: #b3423c;
+    /* themesberg/glass-ui 式玻璃：低透明度底色 + 背景模糊 + 极细亮边和内高光 */
+    --sheet-bg: linear-gradient(180deg, rgba(255, 255, 255, .36) 0%, rgba(255, 255, 255, .22) 100%);
+    --glass-border: rgba(255, 255, 255, .62);
+    --glass-blur: blur(22px) saturate(160%);
+    --mask-bg: rgba(255, 255, 255, .86);
+    --card-bg: #ffffff;
+    --soft-bg: rgba(255, 255, 255, .72);
+    --hover-tint: rgba(23, 24, 26, .05);
+    --primary-fg: #ffffff;
+    --primary-hover: #2c2e33;
+    --focus-ring: rgba(23, 24, 26, .22);
+    --sheet-shadow: 0 20px 44px rgba(17, 18, 20, .20), 0 2px 8px rgba(17, 18, 20, .06),
+      inset 0 1px 0 rgba(255, 255, 255, .62), inset 0 -1px 0 rgba(255, 255, 255, .18);
+    --pico-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    --pico-font-size: 100%;
+    --pico-line-height: 1.45;
+    --pico-border-radius: 12px;
+    --pico-spacing: .75rem;
+    --pico-primary: var(--ink);
+    --pico-primary-background: var(--ink);
+    --pico-primary-border: var(--ink);
+    --pico-primary-hover: #2c2e33;
+    --pico-primary-hover-background: #2c2e33;
+    --pico-primary-hover-border: #2c2e33;
+    --pico-primary-focus: rgba(23, 24, 26, .18);
+    --pico-primary-inverse: var(--primary-fg);
+    --pico-secondary: var(--ink-2);
+    --pico-secondary-background: transparent;
+    --pico-secondary-border: var(--line-strong);
+    --pico-secondary-hover: var(--ink);
+    --pico-secondary-hover-background: var(--hover-tint);
+    --pico-secondary-hover-border: var(--line-strong);
+    --pico-background-color: transparent;
+    --pico-color: var(--ink);
+    --pico-muted-color: var(--muted);
+    --pico-h1-color: var(--ink);
+    --pico-h2-color: var(--ink);
+    --pico-mark-background-color: transparent;
+  }
+
+  html[data-theme="dark"] {
+    --paper: #151618;
+    --paper-2: #222429;
+    --ink: #f1f0ec;
+    --ink-2: #c9ccd2;
+    --muted: #8f949d;
+    --line: rgba(255, 255, 255, .12);
+    --line-strong: rgba(255, 255, 255, .24);
+    --accent: #dd7f95;
+    --success: #6cc59b;
+    --danger: #e0766f;
+    --sheet-bg: linear-gradient(180deg, rgba(32, 34, 39, .40) 0%, rgba(16, 17, 20, .26) 100%);
+    --glass-border: rgba(255, 255, 255, .15);
+    --mask-bg: rgba(18, 19, 22, .90);
+    --card-bg: #24262b;
+    --soft-bg: rgba(255, 255, 255, .07);
+    --hover-tint: rgba(255, 255, 255, .08);
+    --primary-fg: #141517;
+    --primary-hover: #d8d7d3;
+    --focus-ring: rgba(255, 255, 255, .28);
+    --sheet-shadow: 0 20px 46px rgba(0, 0, 0, .42), 0 2px 8px rgba(0, 0, 0, .22),
+      inset 0 1px 0 rgba(255, 255, 255, .20), inset 0 -1px 0 rgba(255, 255, 255, .04);
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden;
+    background: transparent; color: var(--ink);
+    font-family: var(--pico-font-family);
+    -webkit-user-select: none; user-select: none;
+  }
+  #app { position: relative; width: 100%; height: 100%; overflow: hidden; }
+
+  .stage {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding: clamp(8px, 3vh, 20px) clamp(10px, 3vw, 26px);
+  }
+  .stage.hidden { display: none; }
+
+  .sheet {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    border-radius: clamp(16px, 5vh, 28px);
+    background: var(--sheet-bg);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--sheet-shadow);
+    color: var(--ink);
+    display: flex; align-items: center; justify-content: center;
+    transition: color .2s ease, border-color .2s ease, box-shadow .2s ease;
+  }
+  .sheet.center {
+    flex-direction: column; text-align: center;
+    padding: clamp(12px, 4vh, 30px) clamp(16px, 5vh, 40px);
+    gap: clamp(4px, 1.5vh, 11px);
+  }
+  /* ---------- 品牌开机页与转场 ---------- */
+  .brand-stage { padding: clamp(8px, 3vh, 20px) clamp(10px, 3vw, 26px); }
+  .brand-canvas {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    border-radius: clamp(16px, 5vh, 28px);
+    background: var(--sheet-bg);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--sheet-shadow);
+  }
+  .brand-layer {
+    position: absolute; inset: 0; z-index: 40; pointer-events: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .brand-layer.hidden { display: none !important; }
+  .brand-lockup {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    width: 100%; max-width: 100%; padding: 0 6%; box-sizing: border-box;
+    gap: clamp(4px, 1.4vh, 9px); transform-origin: 50% 50%; will-change: transform;
+  }
+  .brand-wordmark {
+    display: block; width: 100%; max-width: 560px; margin: 0 auto;
+    line-height: 0; color: var(--ink); will-change: transform, opacity;
+  }
+  .brand-svg { display: block; width: 100%; height: auto; overflow: visible; }
+  /* 字形先用描边一笔一笔写出（Vivus 控制 dashoffset），写完后填实 */
+  .brand-letter {
+    fill: transparent; stroke: var(--ink);
+    stroke-width: 38; stroke-linecap: round; stroke-linejoin: round;
+    transition: fill .24s ease;
+  }
+  .brand-wordmark.drawn .brand-letter { fill: var(--ink); }
+  .brand-sub {
+    display: none; font-size: clamp(11px, 3.6vh, 16px); font-weight: 650;
+    letter-spacing: .28em; text-indent: .28em; color: var(--ink-2);
+    line-height: 1; white-space: nowrap; opacity: 0; will-change: transform, opacity;
+  }
+  .brand-layer.docked { display: block; }
+  .brand-layer.docked .brand-lockup {
+    width: auto; padding: 0;
+    gap: clamp(2px, .7vh, 5px); align-items: center;
+  }
+  .brand-layer.docked .brand-wordmark {
+    width: var(--brand-dock-width, 180px);
+    max-width: none;
+  }
+  .brand-layer.docked .brand-sub { display: block; }
+
+  /* ---------- QR login ---------- */
+  .qr-sheet {
+    position: relative; flex-direction: column;
+    padding: clamp(10px, 3.4vh, 24px);
+    padding-top: clamp(40px, 13vh, 68px);
+  }
+  .brand-dock-slot {
+    position: absolute; left: 50%; top: clamp(7px, 2.2vh, 14px);
+    width: 78%; height: clamp(18px, 4.8vh, 30px);
+    transform: translateX(-50%); pointer-events: none;
+  }
+  .qr-layout {
+    flex: 1 1 auto;
+    display: flex; align-items: center; justify-content: center;
+    gap: clamp(12px, 4.4vh, 30px);
+    width: 100%; min-height: 0;
+  }
+  .qr-tile {
+    position: relative; flex: 0 0 auto;
+    width: clamp(92px, 43vh, 168px); aspect-ratio: 1 / 1;
+    padding: clamp(6px, 2.1vh, 14px);
+    background: #ffffff;
+    border: 1px solid rgba(23, 24, 26, .14);
+    border-radius: clamp(12px, 3.4vh, 22px);
+    box-shadow: 0 10px 26px rgba(23, 24, 26, .10), 0 1px 3px rgba(23, 24, 26, .06);
+    overflow: hidden; will-change: transform, opacity;
+  }
+  #qrBox { position: relative; width: 100%; height: 100%; }
+  #qrBox canvas, #qrBox img {
+    position: absolute; inset: 0; width: 100% !important; height: 100% !important;
+    display: block !important;
+  }
+  .scan-line {
+    position: absolute; left: 12%; right: 12%; top: 9%; height: 1px;
+    background: var(--accent); opacity: 0; pointer-events: none; z-index: 3;
+    will-change: transform, opacity;
+  }
+  .qr-scanned {
+    position: absolute; inset: 0; z-index: 5;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 1px; padding: 10px;
+    background: rgba(255, 255, 255, .92);
+    opacity: 0; pointer-events: none; transition: opacity .2s ease;
+  }
+  .qr-scanned.show { opacity: 1; }
+  .qr-scanned-icon {
+    width: clamp(18px, 5.4vh, 26px); height: clamp(18px, 5.4vh, 26px);
+    padding: clamp(8px, 2.4vh, 12px); box-sizing: content-box;
+    background: #ffffff; border-radius: 50%;
+    margin-bottom: clamp(4px, 1.4vh, 8px);
+  }
+  .qr-scanned span {
+    font-size: clamp(9px, 2.9vh, 12px); line-height: 1.45;
+    color: #5f646c; text-align: center;
+  }
+  .qr-mask {
+    position: absolute; inset: 0; z-index: 5;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: clamp(6px, 2vh, 12px); padding: 10px;
+    background: var(--mask-bg);
+    opacity: 0; pointer-events: none; transition: opacity .2s ease;
+  }
+  .qr-mask.show { opacity: 1; pointer-events: auto; }
+  .mask-title {
+    font-size: clamp(10px, 3.4vh, 14px); font-weight: 650;
+    color: var(--ink); letter-spacing: .01em; text-align: center;
+  }
+
+  .info {
+    flex: 1 1 auto; min-width: 0; max-width: min(56%, 330px);
+    display: flex; flex-direction: column; justify-content: center;
+    gap: clamp(5px, 1.7vh, 12px);
+  }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: clamp(8px, 2.5vh, 11px); font-weight: 650;
+    letter-spacing: .16em; text-transform: uppercase;
+    color: var(--muted); line-height: 1;
+  }
+  .eyebrow.center { justify-content: center; }
+  .brand-logo {
+    height: clamp(13px, 4.2vh, 19px); width: auto; display: block; flex: 0 0 auto;
+  }
+  h1 {
+    margin: 0; padding: 0;
+    font-size: clamp(20px, 8.2vh, 38px); line-height: 1.05; font-weight: 760;
+    letter-spacing: -.025em; color: var(--ink);
+  }
+  .lede {
+    margin: 0; padding: 0;
+    font-size: clamp(9.5px, 3.4vh, 14px); line-height: 1.5;
+    color: var(--muted); max-width: 22em;
+  }
+  .status {
+    display: inline-flex; align-items: center; gap: 6px; align-self: flex-start;
+    max-width: 100%;
+    padding: clamp(4px, 1.5vh, 8px) clamp(9px, 2.4vh, 14px);
+    border-radius: 999px; background: var(--soft-bg);
+    border: 1px solid var(--line);
+    font-size: clamp(9px, 3.1vh, 13px); color: var(--ink-2); line-height: 1.2;
+  }
+  .status .dot {
+    width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto;
+    background: var(--accent); animation: breathe 2.2s ease-in-out infinite;
+  }
+  .status.ok .dot { background: var(--success); animation: none; }
+  .status.warn .dot { background: var(--danger); animation: none; }
+  @keyframes breathe {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .35; }
+  }
+
+  /* ---------- Pico base buttons, restyled to compact editorial controls ---------- */
+  button.btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    width: auto; height: auto; min-height: 0; margin: 0;
+    padding: clamp(6px, 2vh, 10px) clamp(14px, 3.2vh, 22px);
+    border-radius: 999px;
+    font-family: inherit; font-size: clamp(10px, 3.3vh, 14px);
+    font-weight: 650; line-height: 1.1; letter-spacing: .01em;
+    text-decoration: none; cursor: pointer;
+    border: 1px solid transparent; box-shadow: none;
+    transition: transform .16s ease, background-color .16s ease, border-color .16s ease, opacity .16s ease;
+  }
+  button.btn:active { transform: scale(.97); }
+  button.btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; box-shadow: none; }
+  button.btn.btn-primary { background-color: var(--ink); color: var(--primary-fg); border-color: var(--ink); }
+  button.btn.btn-primary:hover { background-color: var(--primary-hover); border-color: var(--primary-hover); }
+  button.btn.btn-ghost { background-color: transparent; color: var(--ink); border-color: var(--line-strong); }
+  button.btn.btn-ghost:hover { background-color: var(--hover-tint); }
+  button.btn[disabled] { opacity: .45; pointer-events: none; }
+  button.btn.btn-sm { padding: clamp(4px, 1.2vh, 7px) clamp(9px, 2vh, 13px); font-size: clamp(8px, 2.4vh, 11px); }
+  button.btn .btn-icon { width: 1.12em; height: 1.12em; flex: 0 0 auto; }
+  button.btn .btn-icon path {
+    fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  }
+
+  /* ---------- verifying ---------- */
+  .spinner-wrap {
+    width: clamp(38px, 13vh, 62px); height: clamp(38px, 13vh, 62px);
+    display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  }
+  .spinner { width: 100%; height: 100%; overflow: visible; }
+  .spinner circle { fill: none; }
+  .spinner-track { stroke: var(--line); stroke-width: 2; }
+  .spinner-arc {
+    stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round;
+    stroke-dasharray: 28 120; transform-origin: 50% 50%; will-change: transform;
+  }
+  .title {
+    font-size: clamp(16px, 6vh, 28px); font-weight: 740;
+    line-height: 1.15; letter-spacing: -.015em; color: var(--ink);
+  }
+  .desc {
+    font-size: clamp(9.5px, 3.3vh, 14px); color: var(--muted);
+    line-height: 1.45; max-width: 24em;
+  }
+  .progress-track {
+    width: min(72%, 320px); height: 2px; border-radius: 999px;
+    background: var(--line); overflow: hidden;
+  }
+  .progress-fill {
+    width: 100%; height: 100%; border-radius: inherit;
+    background: var(--ink);
+    transform-origin: 0 50%; transform: scaleX(0); will-change: transform;
+  }
+
+  /* ---------- marks / success avatar / fail / error ---------- */
+  .mark {
+    width: clamp(38px, 13vh, 60px); height: clamp(38px, 13vh, 60px);
+    border-radius: 50%; flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--card-bg); border: 1px solid var(--line-strong);
+    font-size: clamp(16px, 5.8vh, 26px); font-weight: 700; line-height: 1;
+  }
+  .mark-warn { color: var(--accent); }
+  .mark-danger { color: var(--danger); }
+  .mark-success { color: var(--success); }
+  .mark-success svg { width: 78%; height: 78%; overflow: visible; }
+  .success-check {
+    fill: none; stroke: var(--success); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 32; stroke-dashoffset: 32;
+  }
+
+  .avatar-mark {
+    position: relative;
+    width: clamp(46px, 15vh, 74px); height: clamp(46px, 15vh, 74px);
+    border-radius: 50%; flex: 0 0 auto;
+    background: var(--card-bg); border: 1px solid var(--line-strong);
+    overflow: hidden; display: flex; align-items: center; justify-content: center;
+  }
+  .avatar-check { width: 100%; height: 100%; overflow: visible; }
+  .avatar-check path {
+    fill: none; stroke: var(--success); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 36; stroke-dashoffset: 36;
+  }
+  .fail-avatar-wrap {
+    position: relative; flex: 0 0 auto;
+    width: clamp(46px, 15vh, 74px); height: clamp(46px, 15vh, 74px);
+  }
+  .fail-avatar-wrap .avatar-mark { width: 100%; height: 100%; }
+  .avatar-cross {
+    position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%;
+    overflow: visible; pointer-events: none;
+    transform-origin: 50% 50%; will-change: transform, opacity;
+  }
+  .avatar-cross path {
+    fill: none; stroke-linecap: round; stroke-linejoin: round;
+    stroke-dasharray: 52; stroke-dashoffset: 52;
+  }
+  .avatar-cross .cross-halo { stroke: rgba(255, 255, 255, .92); stroke-width: 7.2; }
+  .avatar-cross .cross-main { stroke: var(--danger); stroke-width: 4; }
+  .avatar-img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; display: block; opacity: 0; transform: scale(1.08);
+    transition: opacity .28s ease, transform .28s ease;
+  }
+  .avatar-fallback {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    opacity: 0; background: var(--paper-2); color: var(--muted);
+  }
+  .avatar-fallback svg {
+    width: 58%; height: 58%; fill: none; stroke: currentColor;
+    stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+  }
+  #nextCard .avatar-mark { margin-top: clamp(-34px, -7vh, -14px); }
+  #nextCard .actions { margin-top: clamp(26px, 6vh, 46px); }
+  .verify-title-box { display: flex; flex-direction: column; align-items: center; width: 100%; }
+  .account-name {
+    height: 0; opacity: 0; overflow: hidden;
+    max-width: 100%; white-space: nowrap; text-overflow: ellipsis;
+    font-size: clamp(12px, 4.2vh, 18px); font-weight: 650; line-height: 1.3;
+    letter-spacing: .01em; color: var(--ink);
+  }
+  #failCard .fail-avatar-wrap { margin-top: clamp(-34px, -7vh, -14px); }
+  #failCard .actions { margin-top: clamp(30px, 8vh, 52px); gap: clamp(22px, 6vh, 40px); }
+
+  .actions {
+    display: flex; align-items: center; justify-content: center;
+    gap: clamp(8px, 2.2vh, 14px); margin-top: clamp(1px, .6vh, 5px);
+  }
+  .inline-error {
+    font-size: clamp(9px, 3vh, 13px); color: var(--danger);
+    min-height: 1.2em; line-height: 1.3;
+  }
+  .meta {
+    font-size: clamp(8.5px, 2.8vh, 12px); color: var(--muted); line-height: 1.3;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing: .01em;
+  }
+
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="brandLayer" class="brand-layer hidden">
+    <div id="brandLockup" class="brand-lockup">
+      <div id="brandWordmark" class="brand-wordmark" role="img" aria-label="EggyAuctionking">
+        <svg id="brandSvg" class="brand-svg" viewBox="0 0 11297.0 1002.7" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <path class="brand-letter" data-letter="0" d="M124.3 765Q75.7 765 55.2 751.5Q34.6 738 30.3 716.5Q26 695 26 673V156Q26 104 48.1 84.5Q70.3 65 127.5 65H846.8Q871.6 65 893.8 69Q915.9 73 930.5 92Q945.1 111 945.1 157Q945.1 202 930.5 221Q915.9 240 893.2 244Q870.6 248 845.7 248H223.6V337H747.4Q772.3 337 791.7 340.5Q811.2 344 823 360Q834.9 376 834.9 416Q834.9 454 823 470.5Q811.2 487 790.6 490Q770.1 493 745.3 493H223.6V582H846.8Q871.6 582 893.8 586Q915.9 590 930.5 609Q945.1 628 945.1 674Q945.1 719 930.5 738Q915.9 757 893.2 761Q870.6 765 845.7 765Z"/>
+          <path class="brand-letter" data-letter="1" d="M1378.2 976Q1303.6 976 1244.2 966.5Q1184.8 957 1142.7 941Q1100.6 925 1078.5 906.5Q1056.3 888 1056.3 870Q1056.3 858 1061.2 840Q1066 822 1086.6 802Q1111.4 778 1123.3 770.5Q1135.2 763 1150.3 763Q1166.5 763 1180.5 771.5Q1194.6 780 1216.7 790.5Q1238.8 801 1277.2 809.5Q1315.5 818 1381.4 818Q1434.3 818 1468.3 811.5Q1502.4 805 1521.8 793.5Q1541.2 782 1548.8 766.5Q1556.4 751 1556.4 733V327Q1561.8 283 1584.4 269Q1607.1 255 1652.5 255Q1700 255 1719.4 268Q1738.9 281 1742.7 301.5Q1746.4 322 1746.4 344V729Q1746.4 788 1720.5 834Q1694.6 880 1646 911.5Q1597.4 943 1529.9 959.5Q1462.4 976 1378.2 976ZM1351.2 750Q1263.7 750 1198.9 730Q1134.1 710 1092.5 675Q1050.9 640 1030.4 595.5Q1009.9 551 1009.9 502Q1009.9 455 1030.4 411Q1050.9 367 1093 332.5Q1135.2 298 1199.4 277.5Q1263.7 257 1351.2 257Q1434.3 257 1484.5 272.5Q1534.8 288 1560.7 319Q1586.6 350 1595.8 396.5Q1605 443 1605 505Q1605 586 1583.9 640.5Q1562.8 695 1508.3 722.5Q1453.8 750 1351.2 750ZM1377.1 594Q1446.2 594 1480.2 579Q1514.2 564 1526.1 543Q1538 522 1538 504Q1538 484 1526.1 463Q1514.2 442 1479.7 427.5Q1445.1 413 1374.9 413Q1305.8 413 1271.2 428Q1236.7 443 1224.8 464Q1212.9 485 1212.9 504Q1212.9 522 1224.8 543Q1236.7 564 1272.3 579Q1308 594 1377.1 594Z"/>
+          <path class="brand-letter" data-letter="2" d="M2179.5 976Q2105 976 2045.6 966.5Q1986.2 957 1944.1 941Q1902 925 1879.8 906.5Q1857.7 888 1857.7 870Q1857.7 858 1862.5 840Q1867.4 822 1887.9 802Q1912.8 778 1924.6 770.5Q1936.5 763 1951.6 763Q1967.8 763 1981.9 771.5Q1995.9 780 2018.1 790.5Q2040.2 801 2078.5 809.5Q2116.9 818 2182.8 818Q2235.7 818 2269.7 811.5Q2303.7 805 2323.2 793.5Q2342.6 782 2350.2 766.5Q2357.7 751 2357.7 733V327Q2363.1 283 2385.8 269Q2408.5 255 2453.8 255Q2501.4 255 2520.8 268Q2540.2 281 2544 301.5Q2547.8 322 2547.8 344V729Q2547.8 788 2521.9 834Q2496 880 2447.4 911.5Q2398.8 943 2331.3 959.5Q2263.8 976 2179.5 976ZM2152.5 750Q2065 750 2000.2 730Q1935.4 710 1893.9 675Q1852.3 640 1831.8 595.5Q1811.2 551 1811.2 502Q1811.2 455 1831.8 411Q1852.3 367 1894.4 332.5Q1936.5 298 2000.8 277.5Q2065 257 2152.5 257Q2235.7 257 2285.9 272.5Q2336.1 288 2362 319Q2388 350 2397.1 396.5Q2406.3 443 2406.3 505Q2406.3 586 2385.3 640.5Q2364.2 695 2309.7 722.5Q2255.1 750 2152.5 750ZM2178.4 594Q2247.6 594 2281.6 579Q2315.6 564 2327.5 543Q2339.4 522 2339.4 504Q2339.4 484 2327.5 463Q2315.6 442 2281 427.5Q2246.5 413 2176.3 413Q2107.2 413 2072.6 428Q2038 443 2026.2 464Q2014.3 485 2014.3 504Q2014.3 522 2026.2 543Q2038 564 2073.7 579Q2109.3 594 2178.4 594Z"/>
+          <path class="brand-letter" data-letter="3" d="M2751.9 950Q2704.4 918 2701.2 890.5Q2697.9 863 2729.2 825L3137.5 289Q3168.8 248 3197.4 242Q3226 236 3272.5 268Q3318.9 299 3322.2 325Q3325.4 351 3297.3 389L2886.9 930Q2855.6 971 2827 976Q2798.4 981 2751.9 950ZM2936.6 719 2633.1 391Q2599.6 354 2602.3 327.5Q2605 301 2647.2 269Q2693.6 234 2722.2 237.5Q2750.8 241 2784.3 278L2990.6 500Z"/>
+          <path class="brand-letter" data-letter="4" d="M4417.3 634Q4440 661 4441 682.5Q4442.1 704 4424.8 723Q4407.6 742 4370.8 762Q4326.6 786 4297.9 775Q4269.3 764 4231.5 719L3897.8 316L3565.2 719Q3528.4 762 3499.3 773Q3470.1 784 3424.8 761Q3390.2 743 3374.5 725.5Q3358.9 708 3360.5 686.5Q3362.1 665 3378.3 635L3804.9 113Q3816.8 98 3841.1 79.5Q3865.4 61 3898.9 61Q3923.7 61 3942.1 70.5Q3960.4 80 3972.9 92.5Q3985.3 105 3991.8 113ZM3618.1 625 3705.6 459H4091.1L4177.5 625Z"/>
+          <path class="brand-letter" data-letter="5" d="M4808.2 763Q4714.3 763 4651.1 741Q4587.9 719 4550.7 680.5Q4513.4 642 4497.2 593Q4481 544 4481 490V346Q4481 323 4485.3 302.5Q4489.6 282 4510.2 269Q4530.7 256 4579.3 256Q4629 256 4649.5 269.5Q4670 283 4674.3 304Q4678.6 325 4678.6 347V500Q4678.6 523 4692.1 544Q4705.6 565 4745.6 578.5Q4785.6 592 4863.3 592Q4941.1 592 4981.6 578Q5022.1 564 5036.1 543Q5050.2 522 5050.2 500V346Q5050.2 323 5054.5 302.5Q5058.8 282 5079.3 269Q5099.8 256 5148.4 256Q5197 256 5217 269.5Q5237 283 5241.3 303.5Q5245.6 324 5245.6 347V676Q5245.6 698 5241.3 718Q5237 738 5216.5 750.5Q5196 763 5147.4 763Q5104.2 763 5084.2 749.5Q5064.2 736 5058.3 718.5Q5052.3 701 5052.9 687Q5053.4 673 5051.2 673L5046.9 669Q5058.8 679 5047.5 694.5Q5036.1 710 5004.3 726Q4972.4 742 4922.7 752.5Q4873 763 4808.2 763Z"/>
+          <path class="brand-letter" data-letter="6" d="M5690.6 770Q5612.8 770 5545.9 753.5Q5478.9 737 5428.2 704.5Q5377.4 672 5348.8 623Q5320.2 574 5320.2 509Q5320.2 445 5348.8 396.5Q5377.4 348 5427.6 316Q5477.8 284 5544.8 267.5Q5611.8 251 5688.4 251Q5782.4 251 5837.5 263Q5892.6 275 5917.9 287Q5943.3 299 5945.5 301Q5967.1 313 5986 328.5Q6004.9 344 6004.9 370Q6004.9 383 5999.5 396.5Q5994.1 410 5982.2 427Q5944.4 482 5904.4 482Q5887.2 482 5871 473.5Q5854.8 465 5833.2 454Q5811.6 443 5777.5 434.5Q5743.5 426 5688.4 426Q5623.6 426 5586.9 438.5Q5550.2 451 5535.6 470Q5521 489 5521 510Q5521 531 5535.6 550.5Q5550.2 570 5585.8 582.5Q5621.5 595 5686.3 595Q5739.2 595 5773.2 587Q5807.2 579 5824 570.5Q5840.7 562 5841.8 562Q5856.9 554 5870.4 547Q5883.9 540 5898 540Q5916.3 540 5937.4 551Q5958.4 562 5979 593Q5996.2 619 5999.5 641.5Q6002.7 664 5989.8 683.5Q5976.8 703 5945.5 721Q5942.2 723 5916.9 735Q5891.5 747 5836.9 758.5Q5782.4 770 5690.6 770Z"/>
+          <path class="brand-letter" data-letter="7" d="M6557.8 765Q6501.7 765 6444.4 753Q6387.2 741 6340.8 716Q6294.3 691 6265.7 653Q6237.1 615 6237.1 564V176Q6237.1 153 6241.4 133.5Q6245.7 114 6266.2 101.5Q6286.8 89 6335.4 89Q6382.9 89 6403.4 102.5Q6423.9 116 6428.2 137Q6432.6 158 6432.6 180V555Q6432.6 566 6444.4 573.5Q6456.3 581 6475.2 585Q6494.1 589 6516.3 591Q6538.4 593 6559.1 593Q6587 593 6609.1 597Q6631.3 601 6643.7 618Q6656.1 635 6656.1 675Q6656.1 720 6641 739Q6625.9 758 6603.2 761.5Q6580.5 765 6557.8 765ZM6117.2 263H6405.6L6608.6 258Q6632.4 257 6654.5 261.5Q6676.6 266 6691.2 285Q6705.8 304 6705.8 350Q6705.8 392 6691.2 411Q6676.6 430 6654.5 435Q6632.4 440 6607.5 440L6416.4 437H6112.9Q6076.2 435 6062.1 415Q6048.1 395 6048.1 349Q6048.1 306 6065.4 284.5Q6082.6 263 6117.2 263Z"/>
+          <path class="brand-letter" data-letter="8" d="M6867.8 765Q6819.2 765 6799.2 751.5Q6779.2 738 6774.9 717Q6770.6 696 6770.6 674V348Q6770.6 326 6774.9 305.5Q6779.2 285 6799.8 271.5Q6820.3 258 6868.9 258Q6917.5 258 6937.5 271.5Q6957.4 285 6961.8 306Q6966.1 327 6966.1 350V675Q6966.1 697 6961.8 718Q6957.4 739 6937.5 752Q6917.5 765 6867.8 765ZM6867.8 209Q6819.2 209 6799.2 195.5Q6779.2 182 6774.9 161Q6770.6 140 6770.6 118Q6770.6 95 6774.9 74.5Q6779.2 54 6799.8 41Q6820.3 28 6868.9 28Q6917.5 28 6937.5 41.5Q6957.4 55 6961.8 76Q6966.1 97 6966.1 119Q6966.1 141 6961.8 162Q6957.4 183 6937.5 196Q6917.5 209 6867.8 209Z"/>
+          <path class="brand-letter" data-letter="9" d="M7420.8 774Q7326.8 774 7256.1 755.5Q7185.3 737 7137.3 702Q7089.2 667 7064.9 618.5Q7040.6 570 7040.6 511Q7040.6 451 7064.9 402Q7089.2 353 7136.7 318Q7184.2 283 7255 264Q7325.7 245 7419.7 245Q7545 245 7629.2 278Q7713.4 311 7756.6 370.5Q7799.8 430 7799.8 510Q7799.8 569 7775.5 617.5Q7751.2 666 7703.7 701Q7656.2 736 7585.5 755Q7514.7 774 7420.8 774ZM7419.7 605Q7481.2 605 7520.1 593.5Q7559 582 7577.4 560.5Q7595.7 539 7595.7 509Q7595.7 478 7577.4 457Q7559 436 7519.6 425Q7480.2 414 7418.6 414Q7358.1 414 7319.8 427.5Q7281.4 441 7263.1 462.5Q7244.7 484 7244.7 510Q7244.7 540 7263.1 561.5Q7281.4 583 7320.3 594Q7359.2 605 7419.7 605Z"/>
+          <path class="brand-letter" data-letter="10" d="M7960.8 764Q7912.2 764 7891.6 750.5Q7871.1 737 7867.3 716Q7863.6 695 7863.6 673V344Q7863.6 322 7867.9 302Q7872.2 282 7892.7 269.5Q7913.2 257 7961.8 257Q8005 257 8025 270.5Q8045 284 8050.9 301.5Q8056.9 319 8056.3 333Q8055.8 347 8058 347L8051.5 351Q8048.2 341 8062.3 325.5Q8076.3 310 8107.6 294Q8139 278 8187.6 267.5Q8236.2 257 8301 257Q8394.9 257 8458.1 279Q8521.3 301 8558.5 339.5Q8595.8 378 8612 427Q8628.2 476 8628.2 530V674Q8628.2 696 8623.9 717Q8619.6 738 8599.6 751Q8579.6 764 8529.9 764Q8480.2 764 8459.7 750.5Q8439.2 737 8434.9 716Q8430.6 695 8430.6 673V520Q8430.6 497 8417.1 476Q8403.6 455 8364.1 441.5Q8324.7 428 8245.9 428Q8168.1 428 8128.2 442Q8088.2 456 8073.6 477Q8059 498 8059 520V674Q8059 696 8054.7 717Q8050.4 738 8030.4 751Q8010.4 764 7960.8 764Z"/>
+          <path class="brand-letter" data-letter="11" d="M9325.9 593Q9360.4 623 9364.2 652Q9368 681 9340.2 722.2Q9318.3 755 9299.4 761Q9280.5 767 9258.3 757.4Q9236 747.8 9200.6 735L8904.7 625V675Q8904.7 697 8900.4 718Q8896 739 8876.1 752Q8856.1 765 8806.4 765Q8757.8 765 8737.8 751.5Q8717.8 738 8713.5 717Q8709.2 696 8709.2 674V117Q8709.2 94 8713.5 73.5Q8717.8 53 8738.4 39.5Q8758.9 26 8807.5 26Q8856.1 26 8876.1 39.5Q8896 53 8900.4 74Q8904.7 95 8904.7 118V395L9163.9 303Q9196.3 291 9221.1 282.5Q9246 274 9265.9 279Q9285.9 284 9303.2 314Q9334.5 367 9329.1 400.5Q9323.7 434 9291.3 444L9080.7 509Z"/>
+          <path class="brand-letter" data-letter="12" d="M9525.7 765Q9477.1 765 9457.1 751.5Q9437.1 738 9432.8 717Q9428.5 696 9428.5 674V348Q9428.5 326 9432.8 305.5Q9437.1 285 9457.6 271.5Q9478.2 258 9526.8 258Q9575.4 258 9595.3 271.5Q9615.3 285 9619.6 306Q9624 327 9624 350V675Q9624 697 9619.6 718Q9615.3 739 9595.3 752Q9575.4 765 9525.7 765ZM9525.7 209Q9477.1 209 9457.1 195.5Q9437.1 182 9432.8 161Q9428.5 140 9428.5 118Q9428.5 95 9432.8 74.5Q9437.1 54 9457.6 41Q9478.2 28 9526.8 28Q9575.4 28 9595.3 41.5Q9615.3 55 9619.6 76Q9624 97 9624 119Q9624 141 9619.6 162Q9615.3 183 9595.3 196Q9575.4 209 9525.7 209Z"/>
+          <path class="brand-letter" data-letter="13" d="M9807.6 764Q9759 764 9738.4 750.5Q9717.9 737 9714.1 716Q9710.4 695 9710.4 673V344Q9710.4 322 9714.7 302Q9719 282 9739.5 269.5Q9760 257 9808.6 257Q9851.8 257 9871.8 270.5Q9891.8 284 9897.7 301.5Q9903.7 319 9903.1 333Q9902.6 347 9904.8 347L9898.3 351Q9895 341 9909.1 325.5Q9923.1 310 9954.4 294Q9985.8 278 10034.4 267.5Q10083 257 10147.8 257Q10241.7 257 10304.9 279Q10368.1 301 10405.3 339.5Q10442.6 378 10458.8 427Q10475 476 10475 530V674Q10475 696 10470.7 717Q10466.4 738 10446.4 751Q10426.4 764 10376.7 764Q10327 764 10306.5 750.5Q10286 737 10281.7 716Q10277.4 695 10277.4 673V520Q10277.4 497 10263.9 476Q10250.4 455 10210.9 441.5Q10171.5 428 10092.7 428Q10014.9 428 9975 442Q9935 456 9920.4 477Q9905.8 498 9905.8 520V674Q9905.8 696 9901.5 717Q9897.2 738 9877.2 751Q9857.2 764 9807.6 764Z"/>
+          <path class="brand-letter" data-letter="14" d="M10902.7 976Q10828.2 976 10768.8 966.5Q10709.4 957 10667.2 941Q10625.1 925 10603 906.5Q10580.8 888 10580.8 870Q10580.8 858 10585.7 840Q10590.6 822 10611.1 802Q10635.9 778 10647.8 770.5Q10659.7 763 10674.8 763Q10691 763 10705 771.5Q10719.1 780 10741.2 790.5Q10763.4 801 10801.7 809.5Q10840 818 10905.9 818Q10958.8 818 10992.9 811.5Q11026.9 805 11046.3 793.5Q11065.8 782 11073.3 766.5Q11080.9 751 11080.9 733V327Q11086.3 283 11109 269Q11131.6 255 11177 255Q11224.5 255 11244 268Q11263.4 281 11267.2 301.5Q11271 322 11271 344V729Q11271 788 11245 834Q11219.1 880 11170.5 911.5Q11121.9 943 11054.4 959.5Q10986.9 976 10902.7 976ZM10875.7 750Q10788.2 750 10723.4 730Q10658.6 710 10617 675Q10575.4 640 10554.9 595.5Q10534.4 551 10534.4 502Q10534.4 455 10554.9 411Q10575.4 367 10617.6 332.5Q10659.7 298 10723.9 277.5Q10788.2 257 10875.7 257Q10958.8 257 11009.1 272.5Q11059.3 288 11085.2 319Q11111.1 350 11120.3 396.5Q11129.5 443 11129.5 505Q11129.5 586 11108.4 640.5Q11087.4 695 11032.8 722.5Q10978.3 750 10875.7 750ZM10901.6 594Q10970.7 594 11004.7 579Q11038.8 564 11050.6 543Q11062.5 522 11062.5 504Q11062.5 484 11050.6 463Q11038.8 442 11004.2 427.5Q10969.6 413 10899.4 413Q10830.3 413 10795.8 428Q10761.2 443 10749.3 464Q10737.4 485 10737.4 504Q10737.4 522 10749.3 543Q10761.2 564 10796.8 579Q10832.5 594 10901.6 594Z"/>
+        </svg>
+      </div>
+      <div id="brandSub" class="brand-sub">蛋仔拍卖王辅助</div>
+    </div>
+  </div>
+
+  <div id="brandStage" class="stage brand-stage hidden">
+    <div class="brand-canvas"></div>
+  </div>
+
+  <div id="qrStage" class="stage hidden">
+    <div id="qrLayout" class="sheet qr-sheet">
+      <div id="brandDockSlot" class="brand-dock-slot" aria-hidden="true"></div>
+      <div class="qr-layout">
+        <div id="qrWrap" class="qr-tile">
+          <div id="qrBox"></div>
+          <div id="scanLine" class="scan-line"></div>
+          <div id="qrMask" class="qr-mask">
+            <span class="mask-title">二维码已失效</span>
+            <button id="refreshBtn" class="btn btn-primary"><svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>刷新</button>
+          </div>
+          <div id="qrScanned" class="qr-scanned">
+            <img class="qr-scanned-icon" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACwAAAAsCAYAAAAehFoBAAAACXBIWXMAABYlAAAWJQFJUiTwAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAFrSURBVHgB7dfvTcJAGMfx3x0MoNE3vmMERtAR6gRuoE4gbsAGxAFMdQIdhXcmJEYG0Jz3PCQa7JXev0cu5L4JgdInvU8aaFqgVqvVarVDTqHk2o8pzNfCfrLveIIe3ZYL3mBf7Kejn+8MXkcoMReWUgoapdWHpYxZlvWT2IWFWUJ9XpQD9sCiOSvkDHtiaWv/4AAstQG379f2knFjB9Z2a47L0wf8R4FYSuFxdQWlF1uzSs3QnNxDsggspS35vDtvZvas30GqSCylYZRzhxg6AUtp6PGcB13lRidiKY3meM2D0ugMWOr3sta+TWDG9oBq4p5M+CNmwjJj+8AC6IxYJnQXyIjOjOXl3QtlQAtgeenePSloISwvu3NvDFoQy0sOToSghbG8nNeUDxr6WRrLS3lPDqEButMTxVJh98PD6D/lxVLhN/De6PxYKu6JYxAtg6XiH5F60XJYKu2ZroOWxearXU35VavVDq9vO5Y7DP3IIYsAAAAASUVORK5CYII=" alt="">
+            <span>扫码成功</span>
+            <span>请在手机上确认</span>
+          </div>
+        </div>
+        <div id="qrInfo" class="info">
+          <div class="eyebrow brand-row"><img class="brand-logo" src="data:image/png;base64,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" alt="bilibili"><span>哔哩哔哩网页版</span></div>
+          <h1>扫码登录</h1>
+          <p id="qrHint" class="lede">打开哔哩哔哩客户端，扫描左侧二维码并确认</p>
+          <div id="qrStatus" class="status"><span class="dot"></span><span id="qrStatusText">正在获取二维码…</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="verifyStage" class="stage hidden">
+    <div id="verifyCard" class="sheet center">
+      <div class="spinner-wrap">
+        <svg class="spinner" viewBox="0 0 48 48">
+          <circle class="spinner-track" cx="24" cy="24" r="19"/>
+          <circle class="spinner-arc" cx="24" cy="24" r="19"/>
+        </svg>
+      </div>
+      <div class="eyebrow center">安全校验</div>
+      <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+    </div>
+  </div>
+
+  <div id="failStage" class="stage hidden">
+    <div id="failCard" class="sheet center">
+      <div id="failAvatarWrap" class="fail-avatar-wrap">
+        <div id="failAvatarMark" class="avatar-mark">
+          <img id="failAvatarImg" class="avatar-img" alt="" referrerpolicy="no-referrer">
+          <div id="failAvatarFallback" class="avatar-fallback">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 20c.7-3.6 3.6-5.8 7.2-5.8s6.5 2.2 7.2 5.8"/></svg>
+          </div>
+        </div>
+        <svg class="avatar-cross" viewBox="0 0 48 48">
+          <path class="cross-halo" d="M15 15l18 18M33 15L15 33"/>
+          <path class="cross-main" d="M15 15l18 18M33 15L15 33"/>
+        </svg>
+      </div>
+      <div class="actions">
+        <button id="exitBtn" class="btn btn-ghost">退出</button>
+        <button id="confirmBtn" class="btn btn-primary">确认</button>
+      </div>
+      <div id="failError" class="inline-error"></div>
+    </div>
+  </div>
+
+  <div id="nextStage" class="stage hidden">
+    <div id="nextCard" class="sheet center">
+      <div id="avatarMark" class="avatar-mark">
+        <svg id="avatarCheck" class="avatar-check" viewBox="0 0 48 48">
+          <path id="avatarCheckPath" d="M14 25l7 7 13-15"/>
+        </svg>
+        <img id="avatarImg" class="avatar-img" alt="" referrerpolicy="no-referrer">
+        <div id="avatarFallback" class="avatar-fallback">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 20c.7-3.6 3.6-5.8 7.2-5.8s6.5 2.2 7.2 5.8"/></svg>
+        </div>
+      </div>
+      <div id="verifyTitleBox" class="verify-title-box">
+        <div id="accountName" class="account-name"></div>
+        <div class="title">验证通过</div>
+      </div>
+      <div class="actions">
+        <button id="enterMainBtn" class="btn btn-primary">进入主面板</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="errorStage" class="stage hidden">
+    <div id="errorCard" class="sheet center">
+      <div class="mark mark-danger">!</div>
+      <div class="eyebrow center">登录异常</div>
+      <div class="title">登录遇到问题</div>
+      <div id="errorDesc" class="desc">网络连接失败，请稍后重试</div>
+      <div class="actions">
+        <button id="retryBtn" class="btn btn-primary">重新获取二维码</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>/*__QRCODE_JS__*/</script>
+<script>/*__ANIME_JS__*/</script>
+<script>/*__VIVUS_JS__*/</script>
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var bridge = function () { return (typeof Android !== "undefined" && Android) ? Android : null; };
+  var qrReady = false;
+  var scanAnim = null;
+  var verifyAnims = [];
+  var verifyTextTimer = null;
+  var verifyStart = 0;
+  var verifyMinMs = 2400;
+  var verifyMode = "check";
+  var pendingResult = null;
+  var resultTimer = null;
+  var activateTimer = null;
+  var avatarTimer = null;
+  var avatarRevealed = false;
+  var pendingUname = "";
+  var failTimers = [];
+  var failAvatarHidden = false;
+  var lastCheck = { uid: "", uname: "", face: "" };
+  var retryAction = null;
+  var busy = false;
+  var currentStage = "qr";
+  var gotQrResponse = false;
+  var leavingQr = false;
+
+  var themeMode = "system";
+  var themeDarkOverride = null;
+  var brandIntroDone = false;
+  var brandDockWidth = null;
+  var brandTimers = [];
+
+  function safeCall(fn) {
+    try { fn(); } catch (e) {}
+  }
+
+  function bridgeCall(name, args) {
+    var b = bridge();
+    if (!b || typeof b[name] !== "function") return null;
+    try { return b[name].apply(b, args || []); } catch (e) { return null; }
+  }
+
+  function parseJson(raw, fallback) {
+    if (!raw) return fallback;
+    try {
+      var v = JSON.parse(String(raw));
+      return (v && typeof v === "object") ? v : fallback;
+    } catch (e) { return fallback; }
+  }
+
+  function prefersDark() {
+    try {
+      return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    } catch (e) { return false; }
+  }
+
+  function applyTheme(dark) {
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  }
+
+  function applyThemeFromMode() {
+    if (themeMode === "dark" || themeMode === "saver") applyTheme(true);
+    else if (themeMode === "light") applyTheme(false);
+    else applyTheme(themeDarkOverride === null ? prefersDark() : !!themeDarkOverride);
+  }
+
+  function syncThemeFromBridge() {
+    var cfg = parseJson(bridgeCall("getAppearanceConfig", []), null);
+    if (cfg) {
+      if (cfg.mode) themeMode = cfg.mode;
+      if (typeof cfg.dark === "boolean") themeDarkOverride = cfg.dark;
+    }
+    applyThemeFromMode();
+  }
+
+  function currentThemeDark() {
+    if (themeMode === "dark" || themeMode === "saver") return true;
+    if (themeMode === "light") return false;
+    return themeDarkOverride === null ? prefersDark() : !!themeDarkOverride;
+  }
+
+  function setQrStatus(text, tone) {
+    $("qrStatusText").textContent = text;
+    var el = $("qrStatus");
+    el.classList.remove("ok", "warn");
+    if (tone === "ok") el.classList.add("ok");
+    if (tone === "warn") el.classList.add("warn");
+  }
+
+  function stopScanLine() {
+    if (scanAnim) {
+      safeCall(function () { scanAnim.pause(); });
+      scanAnim = null;
+    }
+    $("scanLine").style.opacity = "0";
+  }
+
+  function startScanLine() {
+    stopScanLine();
+    if (!qrReady || typeof anime !== "function") return;
+    var wrap = $("qrWrap");
+    var range = Math.max(18, wrap.clientHeight * 0.72);
+    $("scanLine").style.opacity = "0.7";
+    scanAnim = anime({
+      targets: "#scanLine",
+      translateY: [0, range],
+      opacity: [0, 0.7, 0.7, 0],
+      duration: 2300,
+      loop: true,
+      direction: "alternate",
+      easing: "easeInOutSine"
+    });
+  }
+
+  function animateQrIn() {
+    if (typeof anime !== "function") return;
+    anime({
+      targets: "#qrWrap",
+      opacity: [0, 1], translateY: [8, 0], scale: [0.97, 1],
+      duration: 440, easing: "easeOutCubic"
+    });
+    anime({
+      targets: "#qrInfo > *",
+      opacity: [0, 1], translateY: [10, 0],
+      delay: anime.stagger(55, { start: 90 }),
+      duration: 380, easing: "easeOutCubic"
+    });
+  }
+
+  function renderQr(url) {
+    qrReady = false;
+    var box = $("qrBox");
+    box.innerHTML = "";
+    if (typeof QRCode === "function" && url) {
+      try {
+        new QRCode(box, {
+          text: url,
+          width: 512,
+          height: 512,
+          colorDark: "#17181a",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.M
+        });
+        qrReady = true;
+      } catch (e) { qrReady = false; }
+    }
+    $("qrMask").classList.remove("show");
+    $("qrScanned").classList.remove("show");
+    $("qrHint").textContent = "打开哔哩哔哩客户端，扫描左侧二维码并确认";
+    setQrStatus("等待扫码");
+    if (qrReady) startScanLine();
+    else setQrStatus("二维码生成失败", "warn");
+  }
+
+  function onScanned() {
+    if (currentStage !== "qr") return;
+    stopScanLine();
+    setQrStatus("已扫码，请在手机上确认", "ok");
+    $("qrHint").textContent = "扫码成功，请在手机上确认";
+    $("qrMask").classList.remove("show");
+    $("qrScanned").classList.add("show");
+  }
+
+  function showStage(name) {
+    currentStage = name;
+    var map = {
+      brand: "brandStage", qr: "qrStage", verify: "verifyStage", fail: "failStage",
+      next: "nextStage", error: "errorStage"
+    };
+    Object.keys(map).forEach(function (k) {
+      var el = $(map[k]);
+      if (!el) return;
+      if (k === name) el.classList.remove("hidden");
+      else el.classList.add("hidden");
+    });
+    syncBrandLayer(name);
+  }
+
+  /* ---------- 品牌开机页 / 转场（anime.js timeline） ---------- */
+  function syncBrandLayer(stageName) {
+    var layer = $("brandLayer");
+    if (!layer) return;
+    if (stageName === "brand") {
+      layer.classList.remove("hidden");
+      layer.classList.remove("docked");
+    } else if (stageName === "qr") {
+      layer.classList.remove("hidden");
+      if (brandIntroDone) layoutDockedBrand();
+    } else {
+      layer.classList.add("hidden");
+    }
+  }
+
+  function layoutDockedBrand() {
+    var layer = $("brandLayer");
+    var lockup = $("brandLockup");
+    var slot = $("brandDockSlot");
+    if (!layer || !lockup || !slot) return;
+    var rect = slot.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    layer.classList.remove("hidden");
+    layer.classList.add("docked");
+    if (brandDockWidth) layer.style.setProperty("--brand-dock-width", brandDockWidth + "px");
+    lockup.style.position = "absolute";
+    lockup.style.left = (rect.left + rect.width / 2) + "px";
+    lockup.style.top = rect.top + "px";
+    lockup.style.transform = "translate(-50%, 0)";
+  }
+
+  function revealBrandSub() {
+    var sub = $("brandSub");
+    if (!sub) return;
+    sub.style.opacity = "0";
+    sub.style.transform = "translateY(-8px)";
+    if (typeof anime !== "function") {
+      sub.style.opacity = "1";
+      sub.style.transform = "none";
+      return;
+    }
+    anime({
+      targets: sub,
+      opacity: [0, 1],
+      translateY: [-8, 0],
+      duration: 440,
+      delay: 60,
+      easing: "easeOutCubic",
+      complete: function () { sub.style.transform = "none"; }
+    });
+  }
+
+  function moveBrandToDock(done) {
+    var layer = $("brandLayer");
+    var lockup = $("brandLockup");
+    var wordmark = $("brandWordmark");
+    var slot = $("brandDockSlot");
+    var qrLayout = $("qrLayout");
+    showStage("qr");
+    qrLayout.style.opacity = "0";
+    qrLayout.style.transform = "translateY(10px)";
+    var src = wordmark.getBoundingClientRect();
+    var dest = slot.getBoundingClientRect();
+    if (src.width <= 0 || src.height <= 0 || dest.width <= 0 || dest.height <= 0) {
+      brandIntroDone = true;
+      layoutDockedBrand();
+      revealBrandSub();
+      qrLayout.style.opacity = "1";
+      qrLayout.style.transform = "none";
+      if (done) done();
+      return;
+    }
+    var scale = Math.min(dest.width / src.width, dest.height / src.height);
+    if (!isFinite(scale) || scale <= 0) scale = 0.42;
+    scale = Math.max(0.16, Math.min(1, scale));
+    brandDockWidth = Math.max(72, Math.min(560, src.width * scale));
+    var lockRect = lockup.getBoundingClientRect();
+    var srcX = lockRect.left + lockRect.width / 2;
+    var srcY = lockRect.top + lockRect.height / 2;
+    var destX = dest.left + dest.width / 2;
+    // 目标锚在槽顶部，中文副标题在英文下方展开时不再把英文往上顶。
+    var destY = dest.top + Math.min(dest.height, src.height * scale) / 2;
+
+    anime({
+      targets: "#qrLayout",
+      opacity: [0, 1], translateY: [10, 0],
+      duration: 640, easing: "easeOutCubic",
+      complete: function () { qrLayout.style.transform = "none"; }
+    });
+    anime({
+      targets: lockup,
+      translateX: [0, destX - srcX],
+      translateY: [0, destY - srcY],
+      scale: [1, scale],
+      duration: 780,
+      easing: "easeInOutQuart",
+      complete: function () {
+        brandIntroDone = true;
+        layer.style.setProperty("--brand-dock-width", brandDockWidth + "px");
+        layer.classList.add("docked");
+        layoutDockedBrand();
+        revealBrandSub();
+        if (done) done();
+      }
+    });
+  }
+
+  function playBrandIntro(done) {
+    showStage("brand");
+    var layer = $("brandLayer");
+    var lockup = $("brandLockup");
+    var sub = $("brandSub");
+    var wordmark = $("brandWordmark");
+    var svg = $("brandSvg");
+    var letters = wordmark ? wordmark.querySelectorAll(".brand-letter") : [];
+    layer.classList.remove("hidden", "docked");
+    layer.style.removeProperty("--brand-dock-width");
+    wordmark.classList.remove("drawn");
+    lockup.style.position = "";
+    lockup.style.left = "";
+    lockup.style.top = "";
+    lockup.style.transform = "";
+    sub.style.opacity = "0";
+    sub.style.transform = "translateY(-8px)";
+    Array.prototype.forEach.call(letters, function (p) {
+      p.style.strokeDashoffset = "";
+      p.style.strokeDasharray = "";
+    });
+    if (brandTimers.length) { brandTimers.forEach(clearTimeout); brandTimers = []; }
+    if (typeof Vivus !== "function" || typeof anime !== "function" || !svg) {
+      brandDockWidth = 180;
+      brandIntroDone = true;
+      showStage("qr");
+      $("qrLayout").style.opacity = "1";
+      wordmark.classList.add("drawn");
+      layoutDockedBrand();
+      sub.style.opacity = "1";
+      sub.style.transform = "none";
+      if (done) done();
+      return;
+    }
+    // 搬运现成的 Vivus 做逐笔书写：oneByOne 让每个字母依次起笔；
+    // 由 anime.js 负责总时长 3000ms（前 2760ms 书写，后 240ms 填实）。
+    var writer = new Vivus(svg, {
+      type: "oneByOne",
+      start: "manual",
+      duration: 170
+    });
+    brandTimers.push(setTimeout(function () {
+      wordmark.classList.add("drawn");
+    }, 2760));
+    var drawState = { progress: 0 };
+    anime.timeline({
+      easing: "linear",
+      update: function () { writer.setFrameProgress(drawState.progress); }
+    }).add({
+      targets: drawState,
+      progress: [0, 1],
+      duration: 2760,
+      easing: "linear"
+    }, 0).add({
+      targets: { v: 0 }, v: [0, 1],
+      duration: 240, easing: "linear",
+      complete: function () { if (done) done(); }
+    }, 2760);
+  }
+
+  function repositionDockedBrand() {
+    if (brandIntroDone && currentStage === "qr") layoutDockedBrand();
+  }
+
+  function stopVerifyAnims() {
+    verifyAnims.forEach(function (a) { safeCall(function () { a.pause(); }); });
+    verifyAnims = [];
+    if (verifyTextTimer) {
+      clearInterval(verifyTextTimer);
+      verifyTextTimer = null;
+    }
+  }
+
+  function startVerify(title, texts, minMs, mode) {
+    stopVerifyAnims();
+    showStage("verify");
+    verifyMode = mode || "check";
+    verifyMinMs = minMs || 2400;
+    verifyStart = performance.now();
+    if (resultTimer) { clearTimeout(resultTimer); resultTimer = null; }
+    $("progressFill").style.transform = "scaleX(0)";
+
+    if (typeof anime !== "function") {
+      if (verifyMode === "check" && pendingResult) scheduleApply(pendingResult);
+      return;
+    }
+    var card = $("verifyCard");
+    anime({
+      targets: card,
+      opacity: [0, 1], translateY: [8, 0],
+      duration: 360, easing: "easeOutCubic"
+    });
+    verifyAnims = [
+      anime({ targets: ".spinner-arc", rotate: [0, 360], duration: 1100, loop: true, easing: "linear" }),
+      anime({
+        targets: "#progressFill", scaleX: [0, 1], duration: 2400, easing: "easeInOutQuad"
+      })
+    ];
+    if (verifyMode === "check" && pendingResult) scheduleApply(pendingResult);
+  }
+
+  function finishVerify(callback) {
+    stopVerifyAnims();
+    if (typeof anime !== "function") {
+      callback();
+      return;
+    }
+    anime({
+      targets: "#verifyCard",
+      opacity: [1, 0], translateY: [0, -6],
+      duration: 220, easing: "easeInCubic",
+      complete: callback
+    });
+  }
+
+  function leaveQrToVerify() {
+    if (leavingQr) return;
+    leavingQr = true;
+    stopScanLine();
+    if (typeof anime !== "function") {
+      leavingQr = false;
+      startVerify("正在校验账号", ["正在连接哔哩哔哩账号服务…", "正在核对关注关系…", "正在生成验证结果…"], 2400, "check");
+      return;
+    }
+    anime({
+      targets: "#qrLayout",
+      opacity: [1, 0], translateY: [0, -8],
+      duration: 260, easing: "easeInCubic",
+      complete: function () {
+        leavingQr = false;
+        startVerify(
+          "正在校验账号",
+          ["正在连接哔哩哔哩账号服务…", "正在核对关注关系…", "正在生成验证结果…"],
+          2400, "check"
+        );
+      }
+    });
+  }
+
+  function revealAvatar() {
+    if (avatarTimer) { clearTimeout(avatarTimer); avatarTimer = null; }
+    avatarRevealed = true;
+    var img = $("avatarImg");
+    var fallback = $("avatarFallback");
+    var check = $("avatarCheck");
+    var useImg = !!(img && img.getAttribute("src") && !img.dataset.failed
+      && img.complete && img.naturalWidth > 0);
+    var target = useImg ? img : fallback;
+    if (typeof anime !== "function") {
+      if (check) check.style.opacity = "0";
+      target.style.opacity = "1";
+      if (useImg) target.style.transform = "none";
+      revealAccountName();
+      return;
+    }
+    if (check) {
+      anime({ targets: check, opacity: [1, 0], duration: 200, easing: "easeOutQuad" });
+    }
+    if (useImg) {
+      anime({
+        targets: img, opacity: [0, 1], scale: [1.08, 1], duration: 420, easing: "easeOutCubic",
+        complete: function () { setTimeout(revealAccountName, 90); }
+      });
+    } else {
+      anime({
+        targets: fallback, opacity: [0, 1], duration: 320, easing: "easeOutCubic",
+        complete: function () { setTimeout(revealAccountName, 90); }
+      });
+    }
+  }
+
+  function revealAccountName() {
+    if (currentStage !== "next") return;
+    var el = $("accountName");
+    var mark = $("avatarMark");
+    if (!el || !pendingUname) return;
+    el.textContent = pendingUname;
+    el.style.height = "0px";
+    el.style.opacity = "0";
+    el.style.transform = "translateY(-4px)";
+    var target = el.scrollHeight + 6;
+    var m0 = mark ? (parseFloat(getComputedStyle(mark).marginTop) || 0) : 0;
+    if (typeof anime !== "function") {
+      el.style.height = target + "px";
+      el.style.opacity = "1";
+      el.style.transform = "none";
+      if (mark) mark.style.marginTop = (m0 + target) + "px";
+      return;
+    }
+    anime({
+      targets: el,
+      height: [0, target],
+      opacity: [0, 1],
+      translateY: [-4, 0],
+      duration: 380, easing: "easeOutCubic",
+      complete: function () { el.style.transform = "none"; }
+    });
+    if (mark) {
+      anime({
+        targets: mark,
+        marginTop: [m0 + "px", (m0 + target) + "px"],
+        duration: 380, easing: "easeOutCubic"
+      });
+    }
+  }
+
+  function showNext(data) {
+    showStage("next");
+    var face = data && data.face ? String(data.face) : "";
+    if (face.indexOf("//") === 0) face = "https:" + face;
+    else if (face.indexOf("http://") === 0) face = "https://" + face.substring(7);
+    pendingUname = data && data.uname ? String(data.uname) : "";
+    var nameEl = $("accountName");
+    if (nameEl) {
+      nameEl.textContent = "";
+      nameEl.style.height = "0px";
+      nameEl.style.opacity = "0";
+      nameEl.style.transform = "none";
+    }
+    var avatarMark = $("avatarMark");
+    if (avatarMark) avatarMark.style.marginTop = "";
+    var img = $("avatarImg");
+    var fallback = $("avatarFallback");
+    var check = $("avatarCheck");
+    var path = $("avatarCheckPath");
+    if (avatarTimer) { clearTimeout(avatarTimer); avatarTimer = null; }
+    avatarRevealed = false;
+    img.dataset.failed = "";
+    img.style.opacity = "0";
+    img.style.transform = "scale(1.08)";
+    fallback.style.opacity = "0";
+    check.style.opacity = "1";
+    if (path) path.style.strokeDashoffset = "36";
+    img.onload = function () {
+      if (avatarRevealed && currentStage === "next") {
+        img.style.opacity = "1";
+        img.style.transform = "none";
+        fallback.style.opacity = "0";
+      }
+    };
+    img.onerror = function () {
+      img.dataset.failed = "1";
+      if (avatarRevealed && currentStage === "next") {
+        img.style.opacity = "0";
+        fallback.style.opacity = "1";
+      }
+    };
+    if (face) img.src = face;
+    else { img.removeAttribute("src"); img.dataset.failed = "1"; }
+
+    var card = $("nextCard");
+    if (typeof anime !== "function") {
+      if (path) path.style.strokeDashoffset = "0";
+      avatarTimer = setTimeout(revealAvatar, 700);
+      return;
+    }
+    card.style.opacity = "1";
+    anime({
+      targets: card,
+      opacity: [0, 1], translateY: [10, 0],
+      duration: 360, easing: "easeOutCubic"
+    });
+    if (path) {
+      anime({
+        targets: path, strokeDashoffset: [36, 0],
+        duration: 520, delay: 140, easing: "easeOutCubic"
+      });
+    }
+    anime({
+      targets: "#nextCard > *:not(#avatarMark)",
+      opacity: [0, 1], translateY: [8, 0],
+      delay: anime.stagger(60, { start: 160 }),
+      duration: 320, easing: "easeOutCubic"
+    });
+    avatarTimer = setTimeout(revealAvatar, 900);
+  }
+
+  function showFail(data, errorText) {
+    stopVerifyAnims();
+    failTimers.forEach(function (t) { clearTimeout(t); });
+    failTimers = [];
+    failAvatarHidden = false;
+    showStage("fail");
+    busy = false;
+    $("confirmBtn").disabled = false;
+    $("exitBtn").disabled = false;
+    var face = data && data.face ? String(data.face) : (lastCheck && lastCheck.face ? String(lastCheck.face) : "");
+    if (face.indexOf("//") === 0) face = "https:" + face;
+    else if (face.indexOf("http://") === 0) face = "https://" + face.substring(7);
+    var img = $("failAvatarImg");
+    var fallback = $("failAvatarFallback");
+    var mark = $("failAvatarMark");
+    var card = $("failCard");
+    var cross = card ? card.querySelector(".avatar-cross") : null;
+    var crossPaths = card ? Array.prototype.slice.call(card.querySelectorAll(".avatar-cross path")) : [];
+    img.dataset.failed = "";
+    img.style.transition = "";
+    img.style.opacity = "0";
+    img.style.transform = "scale(1.08)";
+    fallback.style.transition = "";
+    fallback.style.opacity = "0";
+    fallback.style.transform = "none";
+    img.onload = function () {
+      if (currentStage !== "fail" || failAvatarHidden) return;
+      img.style.opacity = "1";
+      img.style.transform = "none";
+      fallback.style.opacity = "0";
+    };
+    img.onerror = function () {
+      img.dataset.failed = "1";
+      if (currentStage !== "fail" || failAvatarHidden) return;
+      img.style.opacity = "0";
+      fallback.style.opacity = "1";
+    };
+    if (face) img.src = face;
+    else { img.removeAttribute("src"); img.dataset.failed = "1"; }
+    $("failError").textContent = errorText || "";
+    if (mark) { mark.style.opacity = "0"; mark.style.transform = "scale(.55)"; }
+    if (cross) { cross.style.opacity = "0"; cross.style.transform = "scale(3.2) rotate(-14deg)"; }
+    crossPaths.forEach(function (p) { p.style.strokeDashoffset = "52"; });
+    if (typeof anime !== "function") {
+      if (mark) { mark.style.opacity = "1"; mark.style.transform = "none"; }
+      if (cross) { cross.style.opacity = "1"; cross.style.transform = "none"; }
+      crossPaths.forEach(function (p) { p.style.strokeDashoffset = "0"; });
+      failAvatarHidden = true;
+      img.style.opacity = "0";
+      fallback.style.opacity = "0";
+      return;
+    }
+    card.style.opacity = "1";
+    anime({
+      targets: card,
+      opacity: [0, 1], translateY: [10, 0],
+      duration: 340, easing: "easeOutCubic"
+    });
+    if (mark) {
+      mark.style.opacity = "1";
+      anime({
+        targets: mark,
+        opacity: [0, 1], scale: [.55, 1],
+        duration: 380, easing: "easeOutBack"
+      });
+    }
+    anime({
+      targets: "#failCard .actions .btn",
+      opacity: [0, 1], translateY: [8, 0],
+      delay: anime.stagger(70, { start: 220 }),
+      duration: 300, easing: "easeOutCubic"
+    });
+    if (face && img.complete && img.naturalWidth > 0) {
+      img.style.opacity = "1";
+      img.style.transform = "none";
+      fallback.style.opacity = "0";
+    } else if (!face) {
+      fallback.style.opacity = "1";
+    }
+    failTimers.push(setTimeout(function () {
+      if (currentStage !== "fail") return;
+      if (!cross) return;
+      crossPaths.forEach(function (p) { p.style.strokeDashoffset = "0"; });
+      anime({ targets: cross, opacity: [0, 1], duration: 130, easing: "easeOutQuad" });
+      anime({
+        targets: cross,
+        scale: [3.2, 1], rotate: [-14, 0],
+        duration: 300, easing: "easeInQuart",
+        complete: function () {
+          if (currentStage !== "fail") return;
+          if (mark) {
+            anime({
+              targets: mark,
+              scale: [
+                { value: .82, duration: 70, easing: "easeInQuad" },
+                { value: 1.07, duration: 120, easing: "easeOutQuad" },
+                { value: 1, duration: 160, easing: "easeOutCubic" }
+              ]
+            });
+          }
+          anime({
+            targets: card,
+            translateX: [0, -5, 4, -2, 0],
+            duration: 260, easing: "easeOutQuad"
+          });
+          failTimers.push(setTimeout(function () {
+            if (currentStage !== "fail") return;
+            failAvatarHidden = true;
+            img.style.transition = "none";
+            fallback.style.transition = "none";
+            anime({
+              targets: [img, fallback],
+              opacity: 0,
+              scale: 0.9,
+              duration: 380, easing: "easeInQuad"
+            });
+          }, 260));
+        }
+      });
+    }, 460));
+  }
+
+  function showError(message, label, action) {
+    stopScanLine();
+    stopVerifyAnims();
+    showStage("error");
+    $("errorDesc").textContent = message || "网络连接失败，请稍后重试";
+    $("retryBtn").textContent = label || "重新获取二维码";
+    retryAction = action || function () {
+      var b = bridge();
+      if (b) b.refreshQr();
+    };
+    if (typeof anime !== "function") return;
+    anime({
+      targets: "#errorCard",
+      opacity: [0, 1], translateY: [10, 0],
+      duration: 360, easing: "easeOutCubic"
+    });
+  }
+
+  function scheduleApply(res) {
+    pendingResult = res;
+    var elapsed = performance.now() - verifyStart;
+    var wait = Math.max(0, verifyMinMs - elapsed);
+    if (resultTimer) clearTimeout(resultTimer);
+    resultTimer = setTimeout(applyCheckResult, wait);
+  }
+
+  function applyCheckResult() {
+    if (!pendingResult) return;
+    var res = pendingResult;
+    pendingResult = null;
+    if (res.state === "next") {
+      lastCheck = { uid: res.uid || "", uname: res.uname || "", face: res.face || "" };
+      finishVerify(function () { showNext(lastCheck); });
+    } else if (res.state === "need_activate") {
+      lastCheck = { uid: res.uid || "", uname: res.uname || "", face: res.face || "" };
+      finishVerify(function () {
+        showFail(lastCheck);
+      });
+    } else {
+      finishVerify(function () {
+        showError(res.message || "账号校验失败", "重试校验", function () {
+          var b = bridge();
+          if (b) b.retryCheck();
+        });
+      });
+    }
+  }
+
+  var PanelUI = {
+    onThemeChange: function (dark, mode) {
+      if (mode) themeMode = mode;
+      themeDarkOverride = !!dark;
+      applyThemeFromMode();
+    },
+    onLoading: function () {
+      gotQrResponse = true;
+      if (currentStage !== "qr") {
+        showStage("qr");
+        var layout = $("qrLayout");
+        layout.style.opacity = "1";
+        layout.style.transform = "none";
+        animateQrIn();
+      }
+      stopScanLine();
+      $("qrMask").classList.remove("show");
+      $("qrScanned").classList.remove("show");
+      $("qrHint").textContent = "打开哔哩哔哩客户端，扫描左侧二维码并确认";
+      setQrStatus("正在获取二维码…");
+    },
+    onQr: function (url) {
+      gotQrResponse = true;
+      leavingQr = false;
+      showStage("qr");
+      $("qrLayout").style.opacity = "1";
+      renderQr(url);
+      animateQrIn();
+    },
+    onScanned: onScanned,
+    onConfirmed: function () {
+      if (currentStage !== "qr") return;
+      setQrStatus("已确认，正在登录…", "ok");
+      $("qrHint").textContent = "登录成功，正在进入下一步";
+    },
+    onExpired: function () {
+      if (currentStage !== "qr") return;
+      stopScanLine();
+      setQrStatus("二维码已失效", "warn");
+      $("qrScanned").classList.remove("show");
+      $("qrMask").classList.add("show");
+    },
+    onLoginSuccess: function () {
+      if (currentStage !== "qr") return;
+      pendingResult = null;
+      if (resultTimer) { clearTimeout(resultTimer); resultTimer = null; }
+      leaveQrToVerify();
+    },
+    onCheckResult: function (res) {
+      if (currentStage === "next") return;
+      if (currentStage === "verify") { scheduleApply(res); return; }
+      if (currentStage === "qr") {
+        pendingResult = res;
+        leaveQrToVerify();
+        return;
+      }
+      if (currentStage === "fail" && res && res.state === "next") {
+        lastCheck = { uid: res.uid || "", uname: res.uname || "", face: res.face || "" };
+        showNext(lastCheck);
+      }
+    },
+    onCheckError: function (message) {
+      var text = message || "账号校验失败";
+      if (currentStage === "error") {
+        $("errorDesc").textContent = text;
+        return;
+      }
+      if (currentStage === "brand") {
+        moveBrandToDock(function () {
+          showError(text, "重试校验", function () {
+            var b = bridge();
+            if (b) b.retrySilentCheck();
+          });
+        });
+        return;
+      }
+      var res = { state: "error", message: text };
+      if (currentStage === "verify") { scheduleApply(res); return; }
+      if (currentStage === "qr") {
+        pendingResult = res;
+        leaveQrToVerify();
+      }
+    },
+    onNeedLogin: function () {
+      var afterDock = function () {
+        animateQrIn();
+        startAfterBrand();
+      };
+      if (brandIntroDone) {
+        showStage("qr");
+        layoutDockedBrand();
+        afterDock();
+      } else {
+        moveBrandToDock(afterDock);
+      }
+    },
+    onRetryCheck: function () {
+      pendingResult = null;
+      startVerify(
+        "正在校验账号",
+        ["正在连接哔哩哔哩账号服务…", "正在核对关注关系…", "正在生成验证结果…"],
+        2000, "check"
+      );
+    },
+    onActivateStart: function () {
+      busy = true;
+      startVerify(
+        "正在一键激活",
+        ["正在为你关注目标账号…", "正在同步关注状态…", "即将完成激活…"],
+        1250, "activate"
+      );
+    },
+    onActivateSuccess: function () {
+      if (currentStage === "next") return;
+      var wait = Math.max(0, 1250 - (performance.now() - verifyStart));
+      if (activateTimer) clearTimeout(activateTimer);
+      activateTimer = setTimeout(function () {
+        finishVerify(function () {
+          showNext(lastCheck);
+        });
+      }, wait);
+    },
+    onActivateError: function (message) {
+      if (activateTimer) { clearTimeout(activateTimer); activateTimer = null; }
+      if (currentStage === "fail") {
+        $("failError").textContent = message || "一键激活失败，请重试";
+        return;
+      }
+      stopVerifyAnims();
+      showFail(lastCheck, message || "一键激活失败，请重试");
+    },
+    onError: function (message) {
+      gotQrResponse = true;
+      showError(message || "网络连接失败，请稍后重试", "重新获取二维码", function () {
+        var b = bridge();
+        if (b) b.refreshQr();
+      });
+    }
+  };
+  window.PanelUI = PanelUI;
+
+  $("refreshBtn").addEventListener("click", function () {
+    $("qrMask").classList.remove("show");
+    $("qrScanned").classList.remove("show");
+    setQrStatus("正在刷新二维码…");
+    var b = bridge();
+    if (b) b.refreshQr();
+  });
+
+  $("retryBtn").addEventListener("click", function () {
+    if (retryAction) retryAction();
+  });
+
+  $("exitBtn").addEventListener("click", function () {
+    if (busy) return;
+    var b = bridge();
+    if (b) b.exitApp();
+  });
+
+  $("confirmBtn").addEventListener("click", function () {
+    if (busy) return;
+    busy = true;
+    $("confirmBtn").disabled = true;
+    $("exitBtn").disabled = true;
+    $("failError").textContent = "";
+    var b = bridge();
+    if (b) {
+      b.confirmActivate();
+    } else {
+      busy = false;
+      $("confirmBtn").disabled = false;
+      $("exitBtn").disabled = false;
+      $("failError").textContent = "无法连接到应用";
+    }
+  });
+
+  $("enterMainBtn").addEventListener("click", function () {
+    if (bridge()) bridgeCall("enterMain", []);
+  });
+
+  try {
+    var media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+    if (media) {
+      var onMedia = function () {
+        if (themeMode === "system") {
+          themeDarkOverride = null;
+          applyThemeFromMode();
+        }
+      };
+      if (media.addEventListener) media.addEventListener("change", onMedia);
+      else if (media.addListener) media.addListener(onMedia);
+    }
+  } catch (e) {}
+  window.addEventListener("resize", function () { safeCall(repositionDockedBrand); });
+
+  function startAfterBrand() {
+    var b = bridge();
+    if (b) {
+      try {
+        b.ready();
+      } catch (e) {
+        showError("无法连接到应用，请重新打开", "重试连接", function () {
+          gotQrResponse = false;
+          boot();
+        });
+        return;
+      }
+      if (currentStage === "qr") {
+        setTimeout(function () {
+          if (currentStage === "qr" && !qrReady) {
+            showError("获取二维码超时，请检查网络后重试", "重新获取二维码", function () {
+              gotQrResponse = false;
+              var br = bridge();
+              if (br) safeCall(function () { br.refreshQr(); });
+            });
+          }
+        }, 12000);
+      }
+    } else {
+      renderQr("https://passport.bilibili.com/h5-app/passport/login/scan?navhide=1&qrcode_key=demo");
+      animateQrIn();
+    }
+  }
+
+  function hasLocalLogin() {
+    try { return !!bridgeCall("hasLoginCookies", []); } catch (e) { return false; }
+  }
+
+  function boot() {
+    syncThemeFromBridge();
+    playBrandIntro(function () {
+      if (bridge() && hasLocalLogin()) {
+        // 有登录凭证：不显示二维码/校验小面板，交给原生后台静默校验并自动关注
+        startAfterBrand();
+        return;
+      }
+      moveBrandToDock(function () {
+        animateQrIn();
+        startAfterBrand();
+      });
+    });
+  }
+
+  if (document.readyState === "complete" || document.readyState === "interactive") {
+    setTimeout(boot, 30);
+  } else {
+    document.addEventListener("DOMContentLoaded", function () { setTimeout(boot, 30); });
+  }
+})();
+</script>
+</body>
+</html>

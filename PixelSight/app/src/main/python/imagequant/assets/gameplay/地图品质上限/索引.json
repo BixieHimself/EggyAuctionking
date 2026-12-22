@@ -1,0 +1,154 @@
+{
+  "数据来源": "配置表 03323_bid_round_num.json（房间主表，10 条记录）",
+  "语义": "服务端对局生成参数：每档品质在该地图一局中可出现的藏品数量上限与抽取权重",
+  "品质顺序": [
+    "白",
+    "绿",
+    "蓝",
+    "紫",
+    "金",
+    "红"
+  ],
+  "字段": {
+    "collection_quality_max_num": "六档品质数量上限，按 白→红 顺序",
+    "collection_quality_weight": "六档品质抽取权重，按 白→红 顺序",
+    "collection_sum_nums": "一局藏品总数区间 [下限, 上限]",
+    "collection_type_num": "藏品种类数",
+    "quality": "房间档位",
+    "cost": "进入费用",
+    "starting_price": "起拍价",
+    "inspect_num": "每轮验宝次数",
+    "information_round": "情报轮次"
+  },
+  "用途": "随包静态参考数据，不参与识别判定，不被运行时读取路径引用",
+  "边界": "999（练习/教学房）与 1000（自定义房模板）三数组为空，其品质上限由服务端开局下发；1001–1008 为排位正式地图，配置即真值",
+  "名称": "AUCTION_ROOM_NAME_* 为本地化键，中文名无法由包内数据还原，故以地图资源路径标识地图",
+  "地图": [
+    {
+      "房间ID": 999,
+      "文件": "999_landmark_duck_workshop.json",
+      "建筑": "gui2/bidking_test/map_building/landmark_duck_workshop.png",
+      "品质上限": null,
+      "空": true
+    },
+    {
+      "房间ID": 1000,
+      "文件": "1000_landmark_duck_workshop.json",
+      "建筑": "gui2/bidking_test/map_building/landmark_duck_workshop.png",
+      "品质上限": null,
+      "空": true
+    },
+    {
+      "房间ID": 1001,
+      "文件": "1001_bidking_landmark_duck_workshop.json",
+      "建筑": "gui2/bidking/map_building/bidking_landmark_duck_workshop.png",
+      "品质上限": {
+        "白": 15,
+        "绿": 11,
+        "蓝": 5,
+        "紫": 2,
+        "金": 1,
+        "红": 0
+      },
+      "空": false
+    },
+    {
+      "房间ID": 1002,
+      "文件": "1002_bidking_landmark_shell_tavern.json",
+      "建筑": "gui2/bidking/map_building/bidking_landmark_shell_tavern.png",
+      "品质上限": {
+        "白": 15,
+        "绿": 12,
+        "蓝": 8,
+        "紫": 5,
+        "金": 2,
+        "红": 0
+      },
+      "空": false
+    },
+    {
+      "房间ID": 1003,
+      "文件": "1003_bidking_landmark_anchor_tower.json",
+      "建筑": "gui2/bidking/map_building/bidking_landmark_anchor_tower.png",
+      "品质上限": {
+        "白": 10,
+        "绿": 12,
+        "蓝": 10,
+        "紫": 10,
+        "金": 5,
+        "红": 3
+      },
+      "空": false
+    },
+    {
+      "房间ID": 1004,
+      "文件": "1004_bidking_landmark_lighthouse.json",
+      "建筑": "gui2/bidking/map_building/bidking_landmark_lighthouse.png",
+      "品质上限": {
+        "白": 10,
+        "绿": 12,
+        "蓝": 10,
+        "紫": 10,
+        "金": 10,
+        "红": 5
+      },
+      "空": false
+    },
+    {
+      "房间ID": 1005,
+      "文件": "1005_bidking_landmark_shipwreck.json",
+      "建筑": "gui2/bidking/map_building/bidking_landmark_shipwreck.png",
+      "品质上限": {
+        "白": 7,
+        "绿": 10,
+        "蓝": 12,
+        "紫": 15,
+        "金": 15,
+        "红": 8
+      },
+      "空": false
+    },
+    {
+      "房间ID": 1006,
+      "文件": "1006_bidking_landmark_golden_hall.json",
+      "建筑": "gui2/bidking/map_building/bidking_landmark_golden_hall.png",
+      "品质上限": {
+        "白": 8,
+        "绿": 10,
+        "蓝": 11,
+        "紫": 15,
+        "金": 18,
+        "红": 10
+      },
+      "空": false
+    },
+    {
+      "房间ID": 1007,
+      "文件": "1007_bidking_landmark_coral_reef.json",
+      "建筑": "gui2/bidking/map_building/bidking_landmark_coral_reef.png",
+      "品质上限": {
+        "白": 10,
+        "绿": 12,
+        "蓝": 10,
+        "紫": 15,
+        "金": 10,
+        "红": 5
+      },
+      "空": false
+    },
+    {
+      "房间ID": 1008,
+      "文件": "1008_bidking_landmark_hq.json",
+      "建筑": "gui2/bidking/map_building/bidking_landmark_hq.png",
+      "品质上限": {
+        "白": 8,
+        "绿": 10,
+        "蓝": 11,
+        "紫": 15,
+        "金": 15,
+        "红": 10
+      },
+      "空": false
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+ "source": "_gameplay/need/全量luac常量清单.txt（行号见各项 provenance）",
+ "usage": "只读出处记录；不替换 SETTLE_S，不新增任何时序或颜色判据。",
+ "settle_s": {
+  "runtime_value": 1.5,
+  "official_match": false,
+  "note": "解包里只有服务端阶段时长与粒子 FxLifeSpan，没有「格子落定后静默期」的官方对应值，保持 1.5s。"
+ },
+ "panel_zorder": {
+  "provenance": "全量luac常量清单.txt 第206行 / client_ui_base_panel.lua",
+  "Background": 0,
+  "PlayerListPanel": 1000,
+  "EffectPanel": 2000,
+  "CollectionPanel": 3000,
+  "CollectionGridPanel": 3500,
+  "CountdownPanel": 4000,
+  "BiddingPanel": 5000,
+  "EffectToast": 6000,
+  "BiddingDialog": 7000,
+  "InformationPanel": 8000,
+  "SettleHUD": 9000,
+  "GmPanel": 99999
+ },
+ "stage_times": {
+  "provenance": "全量luac常量清单.txt 第549行 auction_stage_data",
+  "default_time": 60,
+  "stages": {
+   "1": 60,
+   "2": 45,
+   "3": 3,
+   "4": 10,
+   "5": 0.5
+  },
+  "note": "服务端阶段时长，不等于客户端格子重绘稳定期"
+ },
+ "other": {
+  "provenance": "全量luac常量清单.txt 第465行 auction_const_data",
+  "custom_room_default_round_time": 60,
+  "custom_room_max_round": 5,
+  "english_auction_fifth_round_time": 100,
+  "english_auction_hammer_time": 3,
+  "max_refresh_information_num": 6,
+  "scan_process_speed": [
+   4,
+   2,
+   1.5,
+   1.2,
+   0.8,
+   0.6
+  ]
+ },
+ "inspect_effects": {
+  "provenance": "common_data_auction_effect_data.lua.luac 常量池相邻关系",
+  "pairs": {
+   "201401": "InspectUp",
+   "201501": "InspectRange",
+   "201601": "InspectFree",
+   "201701": "InspectNum"
+  },
+  "note": "id 与 ascript 在常量池相邻，不是 table 重建结果"
+ },
+ "animconfig_ui_verdict": {
+  "provenance": "_gameplay/need/02_配置/ 478 animconfig + 26 xml",
+  "duration_hits": 0,
+  "fps_hits": 0,
+  "zorder_hits": 0,
+  "widget_hits": 0,
+  "font_hits": 0,
+  "note": "3D 粒子/骨骼/材质配置，无 2D UI 控件或布局信息"
+ }
+}

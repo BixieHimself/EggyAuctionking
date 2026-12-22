@@ -1,0 +1,2508 @@
+{
+  "_meta": {
+    "来源": "配置数据表_完整文件.ppt（4441 张 JSON，全量解压 CRC 全过）",
+    "口径": "只读附加资产；房间品质上限不进框架；UI 纯模板不 OCR；不改主分类器",
+    "文件名欺骗示例": {
+      "03312_shiny_rate.json": "实为 691 件藏品主表",
+      "03318_一格均价.json": "实为 84 张情报卡表",
+      "03323_bid_round_num.json": "实为房间表"
+    }
+  },
+  "藏品": {
+    "表号": "03312",
+    "总数": 691,
+    "六品质件数": {
+      "1": 109,
+      "2": 108,
+      "3": 119,
+      "4": 122,
+      "5": 123,
+      "6": 110
+    },
+    "占格面积分布": {
+      "1": 301,
+      "2": 64,
+      "3": 19,
+      "4": 188,
+      "6": 60,
+      "8": 14,
+      "9": 23,
+      "12": 11,
+      "15": 2,
+      "16": 5,
+      "20": 3,
+      "25": 1
+    },
+    "形状w_x_h": {
+      "1x1": 301,
+      "1x2": 30,
+      "1x3": 10,
+      "1x4": 1,
+      "2x1": 34,
+      "2x2": 183,
+      "2x3": 32,
+      "2x4": 5,
+      "3x1": 9,
+      "3x2": 28,
+      "3x3": 23,
+      "3x4": 3,
+      "4x1": 4,
+      "4x2": 9,
+      "4x3": 8,
+      "4x4": 5,
+      "5x3": 2,
+      "5x4": 3,
+      "5x5": 1
+    },
+    "闪光只挂红品": true,
+    "闪光件数": 110,
+    "红品件数": 110,
+    "未发布10件": [
+      103133,
+      111004,
+      111005,
+      111006,
+      111007,
+      111008,
+      111009,
+      111010,
+      111017,
+      111022
+    ]
+  },
+  "情报卡": {
+    "表号": "03318",
+    "总数": 84,
+    "缺号": [
+      3028
+    ],
+    "quality分档": {
+      "1": 24,
+      "2": 39,
+      "3": 21
+    },
+    "记录": [
+      {
+        "id": 2001,
+        "name_cn": "双宝线报",
+        "effects": [
+          200101
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_bianxingfabao.png",
+        "weight": 100
+      },
+      {
+        "id": 2002,
+        "name_cn": "四影初显",
+        "effects": [
+          200201
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_lk_qfz.png",
+        "weight": 100
+      },
+      {
+        "id": 2003,
+        "name_cn": "四品初判",
+        "effects": [
+          200301
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_xxdd_dcjg.png",
+        "weight": 100
+      },
+      {
+        "id": 2004,
+        "name_cn": "青白总览",
+        "effects": [
+          200401
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_tianjiangshenqi.png",
+        "weight": 100
+      },
+      {
+        "id": 2005,
+        "name_cn": "蓝品总览",
+        "effects": [
+          200501
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_tianjiangshenqi.png",
+        "weight": 100
+      },
+      {
+        "id": 2006,
+        "name_cn": "绿白速报",
+        "effects": [
+          200601
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_s23_zsgj.png",
+        "weight": 100
+      },
+      {
+        "id": 2007,
+        "name_cn": "蓝品速报",
+        "effects": [
+          200701
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_s23_zsgj.png",
+        "weight": 100
+      },
+      {
+        "id": 2008,
+        "name_cn": "紫品速报",
+        "effects": [
+          200801
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_s23_zsgj.png",
+        "weight": 100
+      },
+      {
+        "id": 2009,
+        "name_cn": "绿品清点",
+        "effects": [
+          200901
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/hook_war_34.png",
+        "weight": 100
+      },
+      {
+        "id": 2010,
+        "name_cn": "蓝品清点",
+        "effects": [
+          201001
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/hook_war_34.png",
+        "weight": 100
+      },
+      {
+        "id": 2011,
+        "name_cn": "绿品汇总",
+        "effects": [
+          201101
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+        "weight": 100
+      },
+      {
+        "id": 2012,
+        "name_cn": "蓝品汇总",
+        "effects": [
+          201201
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+        "weight": 100
+      },
+      {
+        "id": 2013,
+        "name_cn": "连环揭宝令",
+        "effects": [
+          201301
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_kuaiyidian.png",
+        "weight": 100
+      },
+      {
+        "id": 2014,
+        "name_cn": "验牌直击",
+        "effects": [
+          201401
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/xcjnx.png",
+        "weight": 100
+      },
+      {
+        "id": 2015,
+        "name_cn": "验牌扩搜",
+        "effects": [
+          201501
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/icon_science_18.png",
+        "weight": 100
+      },
+      {
+        "id": 2016,
+        "name_cn": "免费验牌",
+        "effects": [
+          201601
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_kj_baoxian.png",
+        "weight": 100
+      },
+      {
+        "id": 2017,
+        "name_cn": "验牌加码",
+        "effects": [
+          201701
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_zz_hrxs.png",
+        "weight": 100
+      },
+      {
+        "id": 2018,
+        "name_cn": "形质双鉴",
+        "effects": [
+          201801
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/icon_science_20.png",
+        "weight": 100
+      },
+      {
+        "id": 2019,
+        "name_cn": "七白线报",
+        "effects": [
+          201901
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_tianshuyuanye.png",
+        "weight": 100
+      },
+      {
+        "id": 2020,
+        "name_cn": "五绿线报",
+        "effects": [
+          202001
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_yuanyezhixin.png",
+        "weight": 100
+      },
+      {
+        "id": 2021,
+        "name_cn": "四蓝线报",
+        "effects": [
+          202101
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_yuanyezhufu.png",
+        "weight": 100
+      },
+      {
+        "id": 2022,
+        "name_cn": "白品鉴报",
+        "effects": [
+          202201
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_tianshuyuanye_ye.png",
+        "weight": 100
+      },
+      {
+        "id": 2023,
+        "name_cn": "绿品鉴报",
+        "effects": [
+          202301
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_yuanyezhixin_ye.png",
+        "weight": 100
+      },
+      {
+        "id": 2024,
+        "name_cn": "八蓝鉴报",
+        "effects": [
+          202401
+        ],
+        "quality": 1,
+        "icon": "gui2/bidking/bidking_info_skill/img_yuanyezhufu_ye.png",
+        "weight": 100
+      },
+      {
+        "id": 3001,
+        "name_cn": "四宝线报",
+        "effects": [
+          300101
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_bianxingfabao.png",
+        "weight": 100
+      },
+      {
+        "id": 3002,
+        "name_cn": "巨物追踪",
+        "effects": [
+          300201
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_kuaiyidian.png",
+        "weight": 100
+      },
+      {
+        "id": 3003,
+        "name_cn": "八影追形",
+        "effects": [
+          300301
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_lk_qfz.png",
+        "weight": 100
+      },
+      {
+        "id": 3004,
+        "name_cn": "家居轮廓",
+        "effects": [
+          300401
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/icon_science_17.png",
+        "weight": 100
+      },
+      {
+        "id": 3005,
+        "name_cn": "医疗轮廓",
+        "effects": [
+          300501
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_zlsj.png",
+        "weight": 100
+      },
+      {
+        "id": 3006,
+        "name_cn": "潮流轮廓",
+        "effects": [
+          300601
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/icon_science_24.png",
+        "weight": 100
+      },
+      {
+        "id": 3007,
+        "name_cn": "武装轮廓",
+        "effects": [
+          300701
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_cike.png",
+        "weight": 100
+      },
+      {
+        "id": 3008,
+        "name_cn": "珠矿轮廓",
+        "effects": [
+          300801
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_zczh.png",
+        "weight": 100
+      },
+      {
+        "id": 3009,
+        "name_cn": "古玩轮廓",
+        "effects": [
+          300901
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_smb.png",
+        "weight": 100
+      },
+      {
+        "id": 3010,
+        "name_cn": "数码轮廓",
+        "effects": [
+          301001
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_bdgrq.png",
+        "weight": 100
+      },
+      {
+        "id": 3011,
+        "name_cn": "车能轮廓",
+        "effects": [
+          301101
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_kj_12.png",
+        "weight": 100
+      },
+      {
+        "id": 3012,
+        "name_cn": "食烹轮廓",
+        "effects": [
+          301201
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_kj_16.png",
+        "weight": 100
+      },
+      {
+        "id": 3013,
+        "name_cn": "书画轮廓",
+        "effects": [
+          301301
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_smjs_gzsj.png",
+        "weight": 100
+      },
+      {
+        "id": 3014,
+        "name_cn": "魁首剪影",
+        "effects": [
+          301401
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_shenqiyouhu.png",
+        "weight": 100
+      },
+      {
+        "id": 3015,
+        "name_cn": "七品判读",
+        "effects": [
+          301501
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_xxdd_dcjg.png",
+        "weight": 100
+      },
+      {
+        "id": 3016,
+        "name_cn": "家居品鉴",
+        "effects": [
+          301601
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/icon_science_17.png",
+        "weight": 100
+      },
+      {
+        "id": 3017,
+        "name_cn": "医疗品鉴",
+        "effects": [
+          301701
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_zlsj.png",
+        "weight": 100
+      },
+      {
+        "id": 3018,
+        "name_cn": "潮流品鉴",
+        "effects": [
+          301801
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/icon_science_24.png",
+        "weight": 100
+      },
+      {
+        "id": 3019,
+        "name_cn": "武装品鉴",
+        "effects": [
+          301901
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_cike.png",
+        "weight": 100
+      },
+      {
+        "id": 3020,
+        "name_cn": "珠矿品鉴",
+        "effects": [
+          302001
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_zczh.png",
+        "weight": 100
+      },
+      {
+        "id": 3021,
+        "name_cn": "古玩品鉴",
+        "effects": [
+          302101
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_smb.png",
+        "weight": 100
+      },
+      {
+        "id": 3022,
+        "name_cn": "数码品鉴",
+        "effects": [
+          302201
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_bdgrq.png",
+        "weight": 100
+      },
+      {
+        "id": 3023,
+        "name_cn": "车能品鉴",
+        "effects": [
+          302301
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_kj_12.png",
+        "weight": 100
+      },
+      {
+        "id": 3024,
+        "name_cn": "食烹品鉴",
+        "effects": [
+          302401
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_kj_16.png",
+        "weight": 100
+      },
+      {
+        "id": 3025,
+        "name_cn": "书画品鉴",
+        "effects": [
+          302501
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_smjs_gzsj.png",
+        "weight": 100
+      },
+      {
+        "id": 3026,
+        "name_cn": "巨物品级",
+        "effects": [
+          302601
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_xxdd_dcjg.png",
+        "weight": 100
+      },
+      {
+        "id": 3027,
+        "name_cn": "紫品总览",
+        "effects": [
+          302701
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_tianjiangshenqi.png",
+        "weight": 100
+      },
+      {
+        "id": 3029,
+        "name_cn": "金品速报",
+        "effects": [
+          302901
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_s23_zsgj.png",
+        "weight": 100
+      },
+      {
+        "id": 3030,
+        "name_cn": "紫品清点",
+        "effects": [
+          303001
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/hook_war_34.png",
+        "weight": 100
+      },
+      {
+        "id": 3031,
+        "name_cn": "金品清点",
+        "effects": [
+          303101
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/hook_war_34.png",
+        "weight": 100
+      },
+      {
+        "id": 3032,
+        "name_cn": "全场清点",
+        "effects": [
+          303201
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/hook_war_34.png",
+        "weight": 100
+      },
+      {
+        "id": 3033,
+        "name_cn": "低阶汇总",
+        "effects": [
+          303301
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+        "weight": 100
+      },
+      {
+        "id": 3034,
+        "name_cn": "紫品汇总",
+        "effects": [
+          303401
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+        "weight": 100
+      },
+      {
+        "id": 3035,
+        "name_cn": "金品汇总",
+        "effects": [
+          303501
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+        "weight": 100
+      },
+      {
+        "id": 3036,
+        "name_cn": "巨物估值",
+        "effects": [
+          303601
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+        "weight": 100
+      },
+      {
+        "id": 3037,
+        "name_cn": "魁首估值",
+        "effects": [
+          303701
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_kj_hdzh.png",
+        "weight": 100
+      },
+      {
+        "id": 3038,
+        "name_cn": "一格均价",
+        "effects": [
+          303801
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_yhdc.png",
+        "weight": 100
+      },
+      {
+        "id": 3039,
+        "name_cn": "两格均价",
+        "effects": [
+          303901
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+        "weight": 100
+      },
+      {
+        "id": 3040,
+        "name_cn": "四格均价",
+        "effects": [
+          304001
+        ],
+        "quality": 2,
+        "icon": "gui2/bidking/bidking_info_skill/img_kuaiyidian.png",
+        "weight": 100
+      },
+      {
+        "id": 4001,
+        "name_cn": "六宝线报",
+        "effects": [
+          400101
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_bianxingfabao.png",
+        "weight": 100
+      },
+      {
+        "id": 4002,
+        "name_cn": "魁首真容",
+        "effects": [
+          400201
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_shenqiyouhu.png",
+        "weight": 100
+      },
+      {
+        "id": 4003,
+        "name_cn": "十二影追形",
+        "effects": [
+          400301
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_lk_qfz.png",
+        "weight": 100
+      },
+      {
+        "id": 4004,
+        "name_cn": "十品判读",
+        "effects": [
+          400401
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_xxdd_dcjg.png",
+        "weight": 100
+      },
+      {
+        "id": 4005,
+        "name_cn": "家居鉴报",
+        "effects": [
+          400501
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/icon_science_17.png",
+        "weight": 100
+      },
+      {
+        "id": 4006,
+        "name_cn": "医疗鉴报",
+        "effects": [
+          400601
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_zlsj.png",
+        "weight": 100
+      },
+      {
+        "id": 4007,
+        "name_cn": "潮流鉴报",
+        "effects": [
+          400701
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/icon_science_24.png",
+        "weight": 100
+      },
+      {
+        "id": 4008,
+        "name_cn": "武装鉴报",
+        "effects": [
+          400801
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_cike.png",
+        "weight": 100
+      },
+      {
+        "id": 4009,
+        "name_cn": "珠矿鉴报",
+        "effects": [
+          400901
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_zczh.png",
+        "weight": 100
+      },
+      {
+        "id": 4010,
+        "name_cn": "古玩鉴报",
+        "effects": [
+          401001
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_smb.png",
+        "weight": 100
+      },
+      {
+        "id": 4011,
+        "name_cn": "数码鉴报",
+        "effects": [
+          401101
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_bdgrq.png",
+        "weight": 100
+      },
+      {
+        "id": 4012,
+        "name_cn": "车能鉴报",
+        "effects": [
+          401201
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_kj_12.png",
+        "weight": 100
+      },
+      {
+        "id": 4013,
+        "name_cn": "食烹鉴报",
+        "effects": [
+          401301
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_kj_16.png",
+        "weight": 100
+      },
+      {
+        "id": 4014,
+        "name_cn": "书画鉴报",
+        "effects": [
+          401401
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_smjs_gzsj.png",
+        "weight": 100
+      },
+      {
+        "id": 4015,
+        "name_cn": "金格金影",
+        "effects": [
+          401501
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_tianjiangshenqi.png",
+        "weight": 100
+      },
+      {
+        "id": 4016,
+        "name_cn": "红品速报",
+        "effects": [
+          401601
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_s23_zsgj.png",
+        "weight": 100
+      },
+      {
+        "id": 4017,
+        "name_cn": "红品清点",
+        "effects": [
+          401701
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/hook_war_34.png",
+        "weight": 100
+      },
+      {
+        "id": 4018,
+        "name_cn": "高值汇总",
+        "effects": [
+          401801
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_jiezeeryu1.png",
+        "weight": 100
+      },
+      {
+        "id": 4019,
+        "name_cn": "一格总价",
+        "effects": [
+          401901
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_yhdc.png",
+        "weight": 100
+      },
+      {
+        "id": 4020,
+        "name_cn": "两格总价",
+        "effects": [
+          402001
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_ehdc.png",
+        "weight": 100
+      },
+      {
+        "id": 4021,
+        "name_cn": "四格总价",
+        "effects": [
+          402101
+        ],
+        "quality": 3,
+        "icon": "gui2/bidking/bidking_info_skill/img_kuaiyidian.png",
+        "weight": 100
+      }
+    ]
+  },
+  "资源路径": {
+    "表号": "03315",
+    "gui2_bidking条数": 52,
+    "路径": [
+      "gui2/bidking/bidking_quality/bidking_in_game_quilty_bg1.png",
+      "gui2/bidking/bidking_quality/bidking_in_game_quilty_bg2.png",
+      "gui2/bidking/bidking_quality/bidking_in_game_quilty_bg3.png",
+      "gui2/bidking/bidking_quality/bidking_in_game_quilty_bg4.png",
+      "gui2/bidking/bidking_quality/bidking_in_game_quilty_bg5.png",
+      "gui2/bidking/bidking_quality/bidking_in_game_quilty_bg6.png",
+      "gui2/bidking/bidking_quality/bidking_in_game_quilty_bg7.png",
+      "gui2/bidking/bidking_quality/bidking_in_game_quilty_dot1.png",
+      "gui2/bidking/bidking_quality/bidking_in_game_quilty_dot2.png",
+      "gui2/bidking/bidking_quality/bidking_in_game_quilty_dot3.png",
+      "gui2/bidking/bidking_quality/bidking_in_game_quilty_dot4.png",
+      "gui2/bidking/bidking_quality/bidking_in_game_quilty_dot5.png",
+      "gui2/bidking/bidking_quality/bidking_in_game_quilty_dot6.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_name_bg.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_name_bg_1.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_name_bg_2.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_name_bg_3.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_name_bg_4.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_name_bg_5.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_not_bg_1.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_not_bg_2.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_not_bg_3.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_not_bg_4.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_not_bg_5.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_not_bg_6.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_small_bg_1.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_small_bg_2.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_small_bg_3.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_small_bg_4.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_small_bg_5.png",
+      "gui2/bidking/bidking_quality/bidking_quilty_treasure_small_bg_6.png",
+      "gui2/bidking/bidking_quality/icon_bidking_gold_512.png",
+      "gui2/bidking/bidking_quality/icon_bidking_gold_time_512.png",
+      "gui2/bidking/bidking_quality/img_card_grow_1.png",
+      "gui2/bidking/bidking_quality/img_card_grow_2.png",
+      "gui2/bidking/bidking_quality/img_card_grow_3.png",
+      "gui2/bidking/bidking_quality/img_card_grow_4.png",
+      "gui2/bidking/bidking_quality/img_card_grow_5.png",
+      "gui2/bidking/bidking_quality/img_card_grow_6.png",
+      "gui2/bidking/grow/img_cabinet_grow_01.png",
+      "gui2/bidking/grow/img_cabinet_grow_02.png",
+      "gui2/bidking/grow/img_cabinet_grow_03.png",
+      "gui2/bidking/grow/img_char_grow_07.png",
+      "gui2/bidking/grow/img_char_grow_09.png",
+      "gui2/bidking/grow/img_char_grow_10.png",
+      "gui2/bidking/grow/img_char_grow_11.png",
+      "gui2/bidking/grow/img_char_grow_12.png",
+      "gui2/bidking/grow/img_char_grow_13.png",
+      "gui2/bidking/map_building/btn_hotreturn.png",
+      "gui2/bidking/new_images/img_bg_bidking_13_1.png",
+      "gui2/bidking/new_images/img_bg_bidking_14_00.png",
+      "gui2/bidking/new_images/img_bg_bidking_15_1.png"
+    ],
+    "kta清单": [
+      "gui2/animation/spine/vx_battle/vx_bidking/prop_vfx/vx_bidking_prop_bazooka.kta",
+      "gui2/animation/spine/vx_battle/vx_bidking/prop_vfx/vx_bidking_prop_bomb.kta",
+      "gui2/animation/spine/vx_battle/vx_bidking/prop_vfx/vx_bidking_prop_crown.kta",
+      "gui2/animation/spine/vx_battle/vx_bidking/prop_vfx/vx_bidking_prop_cube.kta",
+      "gui2/animation/spine/vx_battle/vx_bidking/prop_vfx/vx_bidking_prop_cube_line.kta",
+      "gui2/animation/spine/vx_battle/vx_bidking/prop_vfx/vx_bidking_prop_discount.kta",
+      "gui2/animation/spine/vx_battle/vx_bidking/prop_vfx/vx_bidking_prop_hammer.kta",
+      "gui2/animation/spine/vx_battle/vx_bidking/prop_vfx/vx_bidking_prop_knife.kta",
+      "gui2/animation/spine/vx_battle/vx_bidking/prop_vfx/vx_bidking_prop_magnifier.kta",
+      "gui2/animation/spine/vx_battle/vx_bidking/prop_vfx/vx_bidking_prop_markup.kta",
+      "gui2/animation/spine/vx_battle/vx_bidking/prop_vfx/vx_bidking_prop_missile.kta",
+      "gui2/animation/spine/vx_battle/vx_bidking/prop_vfx/vx_bidking_prop_propeller.kta",
+      "gui2/animation/spine/vx_battle/vx_bidking/prop_vfx/vx_bidking_prop_spray.kta",
+      "gui2/animation/spine/vx_battle/vx_bidking/vx_battle_bidking_eggy_bankreptcy.kta",
+      "gui2/animation/spine/vx_battle/vx_bidking/vx_bidking_jingbi.kta"
+    ],
+    "kta来源表": "01154/01211/01212"
+  },
+  "阶段": {
+    "表号": "03327",
+    "状态机": [
+      {
+        "stage_id": 1,
+        "next": 5,
+        "time": 60.0
+      },
+      {
+        "stage_id": 2,
+        "next": 3,
+        "time": 45.0
+      },
+      {
+        "stage_id": 3,
+        "next": 999,
+        "time": 4.0
+      },
+      {
+        "stage_id": 4,
+        "next": 0,
+        "time": 10.0
+      },
+      {
+        "stage_id": 5,
+        "next": 2,
+        "time": 0.5
+      }
+    ],
+    "轮次到阶段": {
+      "表号": "03310",
+      "round_count": 24,
+      "stage序列": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        2,
+        2,
+        2,
+        2,
+        3,
+        3,
+        2,
+        2,
+        2,
+        2,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ]
+    }
+  },
+  "时序": {
+    "english_auction_initial_hammer_time": 10.0,
+    "english_auction_hammer_time": 3.0,
+    "english_auction_fifth_round_time": 100.0,
+    "scan_process_speed": [
+      4.0,
+      2.0,
+      1.6,
+      1.4,
+      0.9,
+      0.6
+    ],
+    "scan_process_speed_单位": "包内无注释，值定稿、单位未定稿（倍率/秒）",
+    "custom_room_range_round_time": [
+      10,
+      90,
+      5
+    ],
+    "custom_room_max_round": 5
+  },
+  "验宝": {
+    "表号": "03330",
+    "每房每轮": {
+      "1001": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1002": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1003": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1004": [
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1005": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1006": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1007": [
+        [
+          0,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1008": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1009": [
+        [
+          0,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1010": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1011": [
+        [
+          0,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1012": [
+        [
+          0,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1013": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1014": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1015": [
+        [
+          0,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1016": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "1017": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ]
+    },
+    "均价与格数": {
+      "表号": "03331",
+      "房": {
+        "1001": {
+          "avg_price": 30000,
+          "must_inspect_cells": [
+            6,
+            6,
+            6,
+            6,
+            6
+          ],
+          "must_inspect_quality": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "random_inspect_cells": [
+            [
+              4,
+              6
+            ],
+            [
+              4,
+              6
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              5,
+              6
+            ]
+          ],
+          "random_inspect_quality": [
+            [
+              2,
+              4
+            ],
+            [
+              2,
+              4
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              3,
+              4
+            ]
+          ]
+        },
+        "1002": {
+          "avg_price": 72000,
+          "must_inspect_cells": [
+            6,
+            6,
+            6,
+            6,
+            6
+          ],
+          "must_inspect_quality": [
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "random_inspect_cells": [
+            [
+              4,
+              6
+            ],
+            [
+              4,
+              6
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              5,
+              6
+            ]
+          ],
+          "random_inspect_quality": [
+            [
+              2,
+              4
+            ],
+            [
+              2,
+              4
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              3,
+              4
+            ]
+          ]
+        },
+        "1003": {
+          "avg_price": 250000,
+          "must_inspect_cells": [
+            6,
+            6,
+            6,
+            6,
+            6
+          ],
+          "must_inspect_quality": [
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "random_inspect_cells": [
+            [
+              4,
+              6
+            ],
+            [
+              4,
+              6
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              5,
+              6
+            ]
+          ],
+          "random_inspect_quality": [
+            [
+              3,
+              5
+            ],
+            [
+              3,
+              5
+            ],
+            [
+              3,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ]
+          ]
+        },
+        "1004": {
+          "avg_price": 450000,
+          "must_inspect_cells": [
+            6,
+            6,
+            6,
+            6,
+            6
+          ],
+          "must_inspect_quality": [
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "random_inspect_cells": [
+            [
+              5,
+              6
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              6,
+              6
+            ],
+            [
+              6,
+              6
+            ]
+          ],
+          "random_inspect_quality": [
+            [
+              3,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ]
+          ]
+        },
+        "1005": {
+          "avg_price": 1000000,
+          "must_inspect_cells": [
+            8,
+            8,
+            8,
+            8,
+            8
+          ],
+          "must_inspect_quality": [
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "random_inspect_cells": [
+            [
+              6,
+              8
+            ],
+            [
+              6,
+              8
+            ],
+            [
+              7,
+              8
+            ],
+            [
+              7,
+              8
+            ],
+            [
+              7,
+              8
+            ]
+          ],
+          "random_inspect_quality": [
+            [
+              3,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ]
+          ]
+        },
+        "1006": {
+          "avg_price": 2000000,
+          "must_inspect_cells": [
+            8,
+            8,
+            8,
+            8,
+            8
+          ],
+          "must_inspect_quality": [
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "random_inspect_cells": [
+            [
+              6,
+              8
+            ],
+            [
+              6,
+              8
+            ],
+            [
+              7,
+              8
+            ],
+            [
+              7,
+              8
+            ],
+            [
+              7,
+              8
+            ]
+          ],
+          "random_inspect_quality": [
+            [
+              3,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ]
+          ]
+        },
+        "1007": {
+          "avg_price": 400000,
+          "must_inspect_cells": [
+            6,
+            6,
+            6,
+            6,
+            6
+          ],
+          "must_inspect_quality": [
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "random_inspect_cells": [
+            [
+              5,
+              6
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              6,
+              6
+            ],
+            [
+              6,
+              6
+            ]
+          ],
+          "random_inspect_quality": [
+            [
+              3,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ]
+          ]
+        },
+        "1008": {
+          "avg_price": 1200000,
+          "must_inspect_cells": [
+            8,
+            8,
+            8,
+            8,
+            8
+          ],
+          "must_inspect_quality": [
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "random_inspect_cells": [
+            [
+              6,
+              8
+            ],
+            [
+              6,
+              8
+            ],
+            [
+              7,
+              8
+            ],
+            [
+              7,
+              8
+            ],
+            [
+              7,
+              8
+            ]
+          ],
+          "random_inspect_quality": [
+            [
+              3,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              5
+            ]
+          ]
+        }
+      }
+    },
+    "阈值": {
+      "表号": "03333",
+      "房": {
+        "1001": {
+          "condition_ids": [
+            10003
+          ],
+          "condition_params": [
+            [
+              1.0,
+              1.4
+            ]
+          ]
+        },
+        "1002": {
+          "condition_ids": [
+            10003,
+            10002
+          ],
+          "condition_params": [
+            [
+              1.0,
+              1.4
+            ],
+            [
+              2.0
+            ]
+          ]
+        },
+        "1003": {
+          "condition_ids": [
+            10003
+          ],
+          "condition_params": [
+            [
+              1.5,
+              2.5
+            ]
+          ]
+        },
+        "1004": {
+          "condition_ids": [
+            10003,
+            10002
+          ],
+          "condition_params": [
+            [
+              1.5,
+              2.5
+            ],
+            [
+              2.0
+            ]
+          ]
+        },
+        "10000101": {
+          "condition_ids": [
+            10003
+          ],
+          "condition_params": [
+            [
+              1.5,
+              2.5
+            ]
+          ]
+        },
+        "10040101": {
+          "condition_ids": [
+            10003,
+            20102
+          ],
+          "condition_params": [
+            [
+              1.5,
+              2.5
+            ],
+            [
+              5.0
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "房间非上限字段": {
+    "表号": "03323",
+    "记录": [
+      {
+        "key": 999,
+        "bid_round_num": [
+          8,
+          8,
+          8,
+          8,
+          -1
+        ],
+        "college_match_type": 0,
+        "cost": 0,
+        "id": 999,
+        "information_hide": 0,
+        "information_round": [],
+        "inspect_num": 0,
+        "inspect_round": 0,
+        "map_building_bg": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_01.png",
+        "map_point": "gui2/championships/challenge/challenge_icon_1.png",
+        "map_thumbnail": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_01.png",
+        "match_type": 1589,
+        "name": "AUCTION_ROOM_NAME_1000",
+        "novice_guide": 1,
+        "player_num": 4,
+        "price_multiple": [],
+        "quality": 2,
+        "raise_price_level": [
+          1000,
+          2000,
+          5000
+        ],
+        "round": 5,
+        "size": 0,
+        "starting_price": 10000,
+        "sub_match_types": [],
+        "type": 3
+      },
+      {
+        "key": 1000,
+        "bid_round_num": [],
+        "college_match_type": 0,
+        "cost": 0,
+        "id": 1000,
+        "information_hide": 0,
+        "information_round": [],
+        "inspect_num": 0,
+        "inspect_round": 0,
+        "map_building_bg": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_01.png",
+        "map_point": "gui2/championships/challenge/challenge_icon_1.png",
+        "map_thumbnail": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_01.png",
+        "match_type": 1517,
+        "name": "AUCTION_ROOM_NAME_1000",
+        "novice_guide": 1,
+        "player_num": 4,
+        "price_multiple": [
+          2.0,
+          1.6,
+          1.4,
+          1.2,
+          0.0
+        ],
+        "quality": 4,
+        "raise_price_level": [],
+        "round": 5,
+        "size": 0,
+        "starting_price": 0,
+        "sub_match_types": [],
+        "type": 1
+      },
+      {
+        "key": 1001,
+        "bid_round_num": [
+          8,
+          8,
+          8,
+          8,
+          -1
+        ],
+        "college_match_type": 1625,
+        "cost": 0,
+        "id": 1001,
+        "information_hide": 0,
+        "information_round": [],
+        "inspect_num": 3,
+        "inspect_round": 1,
+        "map_building_bg": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_01.png",
+        "map_point": "gui2/bidking/map_building/bidking_choose_map_difficulty1.png",
+        "map_thumbnail": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_card_bg_01.png",
+        "match_type": 1518,
+        "name": "AUCTION_ROOM_NAME_1001",
+        "novice_guide": 0,
+        "player_num": 4,
+        "price_multiple": [],
+        "quality": 1,
+        "raise_price_level": [
+          500,
+          1000,
+          2000
+        ],
+        "round": 5,
+        "size": 10000,
+        "starting_price": 3000,
+        "sub_match_types": [],
+        "type": 3
+      },
+      {
+        "key": 1002,
+        "bid_round_num": [
+          8,
+          8,
+          8,
+          8,
+          -1
+        ],
+        "college_match_type": 1626,
+        "cost": 2000,
+        "id": 1002,
+        "information_hide": 0,
+        "information_round": [],
+        "inspect_num": 3,
+        "inspect_round": 1,
+        "map_building_bg": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_02.png",
+        "map_point": "gui2/bidking/map_building/bidking_choose_map_difficulty1.png",
+        "map_thumbnail": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_card_bg_02.png",
+        "match_type": 1519,
+        "name": "AUCTION_ROOM_NAME_1002",
+        "novice_guide": 0,
+        "player_num": 4,
+        "price_multiple": [],
+        "quality": 2,
+        "raise_price_level": [
+          1000,
+          2000,
+          5000
+        ],
+        "round": 5,
+        "size": 100000,
+        "starting_price": 10000,
+        "sub_match_types": [],
+        "type": 3
+      },
+      {
+        "key": 1003,
+        "bid_round_num": [],
+        "college_match_type": 1627,
+        "cost": 5000,
+        "id": 1003,
+        "information_hide": 0,
+        "information_round": [
+          2,
+          4
+        ],
+        "inspect_num": 3,
+        "inspect_round": 1,
+        "map_building_bg": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_05.png",
+        "map_point": "gui2/bidking/map_building/bidking_choose_map_difficulty2.png",
+        "map_thumbnail": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_card_bg_05.png",
+        "match_type": 1520,
+        "name": "AUCTION_ROOM_NAME_1003",
+        "novice_guide": 0,
+        "player_num": 4,
+        "price_multiple": [
+          2.0,
+          1.6,
+          1.4,
+          1.2,
+          0.0
+        ],
+        "quality": 3,
+        "raise_price_level": [],
+        "round": 5,
+        "size": 500000,
+        "starting_price": 0,
+        "sub_match_types": [
+          1592,
+          1600,
+          1610
+        ],
+        "type": 1
+      },
+      {
+        "key": 1004,
+        "bid_round_num": [],
+        "college_match_type": 0,
+        "cost": 10000,
+        "id": 1004,
+        "information_hide": 0,
+        "information_round": [
+          2,
+          4
+        ],
+        "inspect_num": 3,
+        "inspect_round": 1,
+        "map_building_bg": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_07.png",
+        "map_point": "gui2/bidking/map_building/bidking_choose_map_difficulty2.png",
+        "map_thumbnail": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_card_bg_07.png",
+        "match_type": 1521,
+        "name": "AUCTION_ROOM_NAME_1004",
+        "novice_guide": 0,
+        "player_num": 4,
+        "price_multiple": [
+          2.0,
+          1.6,
+          1.4,
+          1.2,
+          0.0
+        ],
+        "quality": 4,
+        "raise_price_level": [],
+        "round": 5,
+        "size": 2000000,
+        "starting_price": 0,
+        "sub_match_types": [
+          1593,
+          1601,
+          1611
+        ],
+        "type": 1
+      },
+      {
+        "key": 1005,
+        "bid_round_num": [],
+        "college_match_type": 0,
+        "cost": 50000,
+        "id": 1005,
+        "information_hide": 1,
+        "information_round": [
+          2,
+          3,
+          5
+        ],
+        "inspect_num": 3,
+        "inspect_round": 1,
+        "map_building_bg": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_06.png",
+        "map_point": "gui2/bidking/map_building/bidking_choose_map_difficulty3.png",
+        "map_thumbnail": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_card_bg_06.png",
+        "match_type": 1522,
+        "name": "AUCTION_ROOM_NAME_1005",
+        "novice_guide": 0,
+        "player_num": 4,
+        "price_multiple": [
+          2.0,
+          1.6,
+          1.4,
+          1.2,
+          0.0
+        ],
+        "quality": 5,
+        "raise_price_level": [],
+        "round": 5,
+        "size": 5000000,
+        "starting_price": 0,
+        "sub_match_types": [
+          1594,
+          1602,
+          1612
+        ],
+        "type": 1
+      },
+      {
+        "key": 1006,
+        "bid_round_num": [],
+        "college_match_type": 0,
+        "cost": 100000,
+        "id": 1006,
+        "information_hide": 1,
+        "information_round": [
+          2,
+          3,
+          5
+        ],
+        "inspect_num": 3,
+        "inspect_round": 1,
+        "map_building_bg": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_08.png",
+        "map_point": "gui2/bidking/map_building/bidking_choose_map_difficulty4.png",
+        "map_thumbnail": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_card_bg_08.png",
+        "match_type": 1523,
+        "name": "AUCTION_ROOM_NAME_1006",
+        "novice_guide": 0,
+        "player_num": 4,
+        "price_multiple": [
+          2.0,
+          1.6,
+          1.4,
+          1.2,
+          0.0
+        ],
+        "quality": 5,
+        "raise_price_level": [],
+        "round": 5,
+        "size": 10000000,
+        "starting_price": 0,
+        "sub_match_types": [
+          1595,
+          1603,
+          1613
+        ],
+        "type": 1
+      },
+      {
+        "key": 1007,
+        "bid_round_num": [],
+        "college_match_type": 1631,
+        "cost": 20000,
+        "id": 1007,
+        "information_hide": 0,
+        "information_round": [
+          2,
+          4
+        ],
+        "inspect_num": 3,
+        "inspect_round": 1,
+        "map_building_bg": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_03.png",
+        "map_point": "gui2/bidking/map_building/bidking_choose_map_difficulty2.png",
+        "map_thumbnail": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_card_bg_03.png",
+        "match_type": 1524,
+        "name": "AUCTION_ROOM_NAME_1007",
+        "novice_guide": 0,
+        "player_num": 4,
+        "price_multiple": [
+          2.0,
+          1.6,
+          1.4,
+          1.2,
+          0.0
+        ],
+        "quality": 4,
+        "raise_price_level": [],
+        "round": 5,
+        "size": 1000000,
+        "starting_price": 0,
+        "sub_match_types": [
+          1596,
+          1604,
+          1614
+        ],
+        "type": 2
+      },
+      {
+        "key": 1008,
+        "bid_round_num": [],
+        "college_match_type": 0,
+        "cost": 50000,
+        "id": 1008,
+        "information_hide": 1,
+        "information_round": [
+          2,
+          3,
+          5
+        ],
+        "inspect_num": 3,
+        "inspect_round": 1,
+        "map_building_bg": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_bg_04.png",
+        "map_point": "gui2/bidking/map_building/bidking_choose_map_difficulty3.png",
+        "map_thumbnail": "gui2/pic/battle_ui/bidking_icon/map_bidking/bidking_island_card_bg_04.png",
+        "match_type": 1525,
+        "name": "AUCTION_ROOM_NAME_1008",
+        "novice_guide": 0,
+        "player_num": 4,
+        "price_multiple": [
+          2.0,
+          1.6,
+          1.4,
+          1.2,
+          0.0
+        ],
+        "quality": 5,
+        "raise_price_level": [],
+        "round": 5,
+        "size": 5000000,
+        "starting_price": 0,
+        "sub_match_types": [
+          1597,
+          1605,
+          1615
+        ],
+        "type": 2
+      }
+    ]
+  },
+  "抽卡轮次": {
+    "表号": "02857",
+    "记录": [
+      {
+        "add_draw_time": 0,
+        "roll_cost": 0,
+        "round": 0
+      },
+      {
+        "add_draw_time": 0,
+        "roll_cost": 0,
+        "round": 1
+      },
+      {
+        "add_draw_time": 3,
+        "roll_cost": 0,
+        "round": 2
+      },
+      {
+        "add_draw_time": 0,
+        "roll_cost": 0,
+        "round": 3
+      },
+      {
+        "add_draw_time": 3,
+        "roll_cost": 0,
+        "round": 4
+      },
+      {
+        "add_draw_time": 0,
+        "roll_cost": 0,
+        "round": 5
+      },
+      {
+        "add_draw_time": 3,
+        "roll_cost": 0,
+        "round": 6
+      },
+      {
+        "add_draw_time": 0,
+        "roll_cost": 0,
+        "round": 7
+      },
+      {
+        "add_draw_time": 3,
+        "roll_cost": 0,
+        "round": 8
+      },
+      {
+        "add_draw_time": 0,
+        "roll_cost": 0,
+        "round": 9
+      },
+      {
+        "add_draw_time": 0,
+        "roll_cost": 0,
+        "round": 10
+      },
+      {
+        "add_draw_time": 0,
+        "roll_cost": 0,
+        "round": 11
+      },
+      {
+        "add_draw_time": 0,
+        "roll_cost": 0,
+        "round": 12
+      }
+    ]
+  },
+  "不进框架": [
+    "03323 的 collection_quality_max_num / collection_quality_weight / collection_sum_nums（服务端对局配置，用户明确禁止）",
+    "01280 的 8 个十六进制色值（无 quality 绑定，非拍卖王）",
+    "03085 resolution=[128128]（主城画作，非屏幕）",
+    "03229/03231 STOCK_COLOR_ORANGE=6000 / RED=2500（库存阈值，非颜色）",
+    "UI 绝对坐标 / 点击热区 / 格子像素（全库无承载）",
+    "00700 键→中文值对位（导出时拍平，对位信息已丢弃）",
+    "图片本体 / 本地化文本值 / 41 事件名 / 纹理像素 / mode_id 绑定 / AI 抽卡组"
+  ],
+  "仍缺_实机才能补": [
+    "逐格标注真值",
+    "格心坐标与白框像素",
+    "品质 HSV",
+    "闪光动画时长",
+    "无路径的 15 张贴图",
+    "mode_id 映射",
+    "练习房与自定义房时序"
+  ]
+}

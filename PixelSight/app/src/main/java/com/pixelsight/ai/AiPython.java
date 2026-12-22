@@ -1,0 +1,194 @@
+package com.pixelsight.ai;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.AssetManager;
+import android.util.Log;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.lang.reflect.Method;
+
+/**
+ * 正式包内嵌 Python 识图引擎（Chaquopy）的反射桥。
+ *
+ * 预览壳的 ui.dex 不包含 Chaquopy 运行时，因此这里全部用反射访问
+ * com.chaquo.python.Python / AndroidPlatform；类不存在时静默降级返回 null，
+ * 预览模式继续走原有本机工具桥。
+ *
+ * 所有调用都在进程内完成，不打开、不访问任何本地端口。
+ */
+public final class AiPython {
+    private static final String TAG = "EggyPython";
+    private static final String ASSET_ARCHIVE = "py/imagequant_archive.zip";
+    private static final String ARCHIVE_NAME = "imagequant_archive.zip";
+
+    private static final Object LOCK = new Object();
+    private static boolean initializing = false;
+    private static boolean available = false;
+    private static String lastError = "";
+    private static Object bridgeModule;
+    private static Method callAttr;
+
+    private AiPython() {}
+
+    public static boolean isAvailable(Context ctx) {
+        ensureStarted(ctx);
+        return available;
+    }
+
+    public static String lastError() { return lastError == null ? "" : lastError; }
+
+    private static void ensureStarted(Context ctx) {
+        if (available) return;
+        synchronized (LOCK) {
+            if (available || initializing) return;
+            initializing = true;
+            try {
+                if (ctx == null) ctx = AiEnv.context();
+                if (ctx == null) { lastError = "no context"; return; }
+                Context app = ctx.getApplicationContext();
+                if (app == null) app = ctx;
+                File archive = ensureArchive(app);
+                if (archive == null) { lastError = "archive asset missing"; return; }
+
+                Class<?> pythonCls = Class.forName("com.chaquo.python.Python");
+                Class<?> platformCls = Class.forName("com.chaquo.python.android.AndroidPlatform");
+                Class<?> platformBase = Class.forName("com.chaquo.python.Platform");
+                Object platform = platformCls.getConstructor(Context.class).newInstance(app);
+
+                boolean started = false;
+                try {
+                    Method isStarted = pythonCls.getMethod("isStarted");
+                    Object v = isStarted.invoke(null);
+                    started = v instanceof Boolean && (Boolean) v;
+                } catch (Throwable ignored) {}
+                if (!started) {
+                    Method start = pythonCls.getMethod("start", platformBase);
+                    start.invoke(null, platform);
+                }
+
+                Object py = pythonCls.getMethod("getInstance").invoke(null);
+                Method getModule = py.getClass().getMethod("getModule", String.class);
+                Object module = getModule.invoke(py, "eggy_bridge");
+                if (module == null) { lastError = "module eggy_bridge missing"; return; }
+                Method invoke = module.getClass().getMethod("callAttr", String.class, Object[].class);
+                String conf = callMethod(module, invoke, "configure", new Object[]{archive.getAbsolutePath()});
+                if (conf != null) Log.i(TAG, "embedded python configured: " + summarize(conf));
+                bridgeModule = module;
+                callAttr = invoke;
+                available = true;
+                lastError = "";
+            } catch (Throwable t) {
+                lastError = t.getClass().getSimpleName() + ": " + String.valueOf(t.getMessage());
+                Log.w(TAG, "embedded python unavailable: " + lastError);
+            } finally {
+                initializing = false;
+            }
+        }
+    }
+
+    private static String callMethod(Object module, Method invoke, String name, Object[] args) throws Exception {
+        Object r = invoke.invoke(module, new Object[]{name, args == null ? new Object[0] : args});
+        return r == null ? null : String.valueOf(r);
+    }
+
+    private static String call(String name, Object... args) {
+        Object module;
+        Method invoke;
+        synchronized (LOCK) {
+            module = bridgeModule;
+            invoke = callAttr;
+        }
+        if (module == null || invoke == null) return null;
+        try {
+            return callMethod(module, invoke, name, args);
+        } catch (Throwable t) {
+            Log.w(TAG, "python call " + name + " failed: " + t);
+            return null;
+        }
+    }
+
+    /** 调用内嵌 Python 工具；不可用时返回 null，由调用方降级。 */
+    public static String callTool(Context ctx, String name, String argsJson) {
+        ensureStarted(ctx);
+        if (!available) return null;
+        return call("call_tool", name, argsJson == null ? "{}" : argsJson);
+    }
+
+    /** 拉取被动事件；不可用时返回 null。 */
+    public static String pollEvents(Context ctx, long afterSeq) {
+        ensureStarted(ctx);
+        if (!available) return null;
+        return call("poll_events", afterSeq);
+    }
+
+    /** 把 JPEG 帧直接送入内嵌识图引擎；不可用时返回 false。 */
+    public static boolean pushFrame(Context ctx, byte[] jpeg) {
+        ensureStarted(ctx);
+        if (!available || jpeg == null || jpeg.length == 0) return false;
+        String r = call("push_frame_jpeg", (Object) jpeg);
+        return r != null && r.startsWith("{\"ok\":true") || (r != null && r.contains("\"ok\": true"));
+    }
+
+    /** 将 APK assets 内的素材包复制到应用私有目录，供 imagequant 直接以文件系统路径读取。 */
+    private static File ensureArchive(Context app) {
+        try {
+            File out = new File(app.getFilesDir(), ARCHIVE_NAME);
+            String ver = "1";
+            try {
+                android.content.pm.PackageInfo pi = app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
+                if (pi != null && pi.versionName != null) ver = pi.versionName + ":" + pi.versionCode;
+            } catch (Throwable ignored) {}
+            SharedPreferences sp = app.getSharedPreferences("pixelsight_py", Context.MODE_PRIVATE);
+            if (out.isFile() && out.length() > 0 && ver.equals(sp.getString("archive_ver", ""))) return out;
+
+            File tmp = new File(app.getFilesDir(), ARCHIVE_NAME + ".tmp");
+            AssetManager am = app.getAssets();
+            InputStream in = am.open(ASSET_ARCHIVE);
+            OutputStream os = new FileOutputStream(tmp);
+            try {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                os.flush();
+            } finally {
+                try { in.close(); } catch (Throwable ignored) {}
+                try { os.close(); } catch (Throwable ignored) {}
+            }
+            if (out.exists()) out.delete();
+            if (!tmp.renameTo(out)) {
+                // rename 失败时退回直接流拷贝
+                copyFile(tmp, out);
+                tmp.delete();
+            }
+            sp.edit().putString("archive_ver", ver).apply();
+            return out.isFile() && out.length() > 0 ? out : null;
+        } catch (Throwable t) {
+            Log.w(TAG, "copy archive failed: " + t);
+            return null;
+        }
+    }
+
+    private static void copyFile(File src, File dst) throws Exception {
+        InputStream in = new FileInputStream(src);
+        OutputStream os = new FileOutputStream(dst);
+        try {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+            os.flush();
+        } finally {
+            try { in.close(); } catch (Throwable ignored) {}
+            try { os.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static String summarize(String s) {
+        if (s == null) return "";
+        return s.length() > 240 ? s.substring(0, 240) + "..." : s;
+    }
+}
