@@ -58,18 +58,6 @@ public class DynamicIslandView extends View {
             "(?i)(¥|￥|\\$|rmb|cny|usd|元|块|角|分|价格|出价|金额|余额|付款|支付|转账|订单|卡号|验证码|密码)");
     private float aiAlpha = 0f;
 
-    /** 品牌字体（青年体风格：assets/fonts/XiMaiTi.ttf），仅用于 HUD 初始品牌胶囊，加载失败回退系统粗体。 */
-    private static Typeface brandTf;
-    private static boolean brandTfTried;
-    private static Typeface brandTypeface(Context ctx) {
-        if (!brandTfTried) {
-            brandTfTried = true;
-            try { brandTf = Typeface.createFromAsset(ctx.getAssets(), "fonts/XiMaiTi.ttf"); }
-            catch (Throwable t) { brandTf = null; }
-        }
-        return brandTf != null ? brandTf : Typeface.DEFAULT_BOLD;
-    }
-
     public static Runnable onLongPressListener;
     private boolean isTouchingPill = false;
     private float touchDownX, touchDownY;
@@ -302,8 +290,8 @@ public class DynamicIslandView extends View {
 
             textPaint.setColor(ClickGuiView.themeTextMain());
             textPaint.setTextSize(19f); textPaint.setAlpha((int) (255 * alpha));
-            // 青年体只用于这枚 HUD 一开始就出现的品牌胶囊；AI 态与其余文字一律默认粗体。
-            textPaint.setTypeface(brandTypeface(getContext()));
+            // 品牌胶囊同样用系统粗体；青年体只用在登录页开机动画的品牌英文上。
+            textPaint.setTypeface(Typeface.DEFAULT_BOLD);
             String uname = "Ai Bot";
             float maxU = pillRect.width() - 120f; if (maxU < 40f) maxU = 40f;
             float uw = textPaint.measureText(uname);

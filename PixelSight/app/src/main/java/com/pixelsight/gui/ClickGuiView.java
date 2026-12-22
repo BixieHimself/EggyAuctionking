@@ -213,6 +213,10 @@ public class ClickGuiView extends View {
     private final RectF miniResizeZone = new RectF();
     public static View floatingBall;
     public static void registerFloatingBall(View v) { if (v != null) floatingBall = v; }
+    /** 应用内球最近一次可见性（setBallVisible 写入），供外部（系统悬浮球）同步状态。 */
+    public static volatile boolean ballVisibleState = true;
+    /** setBallVisible 生效后的回调（主线程），用于把同样的可见性同步到系统悬浮球。 */
+    public static Runnable onBallVisibleChanged;
     private final List<RectF> aiToolHitRects = new ArrayList<>();
     private final List<String> aiToolHitKeys = new ArrayList<>();
     private final List<RectF> aiSessionMoreRects = new ArrayList<>();
@@ -1073,8 +1077,10 @@ public class ClickGuiView extends View {
 
     private static void setBallVisible(final boolean visible) {
         try {
+            ballVisibleState = visible;
             Runnable r = new Runnable() { @Override public void run() {
                 try { floatingBall.setVisibility(visible ? View.VISIBLE : View.INVISIBLE); } catch (Throwable ignored) {}
+                try { if (onBallVisibleChanged != null) onBallVisibleChanged.run(); } catch (Throwable ignored) {}
             } };
             if (Looper.myLooper() == Looper.getMainLooper()) r.run();
             else new Handler(Looper.getMainLooper()).post(r);

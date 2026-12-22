@@ -124,13 +124,35 @@ public class PreviewEntry implements UiPlugin {
         btnParams.leftMargin = 80; btnParams.topMargin = 80;
         floatingButton.setElevation(30f);
         rootLayout.addView(floatingButton, btnParams);
-        ClickGuiView.registerFloatingBall(floatingButton);
+
+        // 原项目（Dinosaur）式系统悬浮球：有“显示在其他应用上层”权限时，球挂独立 overlay
+        // 窗口（TYPE_APPLICATION_OVERLAY），游戏内可见、退出软件后仍在；无权限回退应用内球
+        //（预览壳没声明悬浮窗权限，永远走回退，不影响预览链路）。
+        final boolean overlayBall = com.pixelsight.overlay.OverlayBall.install(host);
+        if (overlayBall) {
+            floatingButton.setVisibility(View.GONE);   // 应用内球下岗（仍留布局，占位无害）
+            ClickGuiView.floatingBall = null;          // 防 setBallVisible 把旧球拉回来
+        } else {
+            ClickGuiView.registerFloatingBall(floatingButton);
+        }
 
         ClickGuiView.onModuleToggled = () -> {
             arrayListView.invalidate(); notifView.invalidate(); islandView.invalidate();
         };
 
+        // 悬浮球可见性统一同步：面板打开 / 触发模式要求藏球 / 小窗收球，任一变化都作用到 overlay 球。
+        final Runnable syncOverlayBall = () -> {
+            try {
+                boolean hide = ClickGuiView.isGuiVisible() || ClickGuiView.triggerMode != 0 || !ClickGuiView.ballVisibleState;
+                if (overlayBall) com.pixelsight.overlay.OverlayBall.setHidden(hide);
+            } catch (Throwable ignored) {}
+        };
         ClickGuiView.onGuiVisibilityChanged = () -> {};
+        if (overlayBall) {
+            ClickGuiView.onGuiVisibilityChanged = syncOverlayBall;
+            ClickGuiView.onBallVisibleChanged = syncOverlayBall;
+            syncOverlayBall.run();   // 初始对齐（面板未开 → 球显示）
+        }
 
         EditText aiInput = new EditText(host);
         // 跟随当前主题的半透明输入框背景（浅色/深色与强调色都联动）
@@ -258,6 +280,7 @@ public class PreviewEntry implements UiPlugin {
                 floatingButton.setVisibility(View.VISIBLE);
                 floatingButton.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(300).start();
             }
+            if (overlayBall) syncOverlayBall.run();   // 触发模式藏/显球同步到系统悬浮球
         };
 
         ClickGuiView.onGuiModeSwitched = () -> {

@@ -641,19 +641,38 @@ public class AiAccessibilityService extends AccessibilityService {
     private AccessibilityWindowInfo targetWindow() {
         try {
             java.util.List<AccessibilityWindowInfo> ws = getWindows();
-            if (ws == null) return null;
-            for (AccessibilityWindowInfo w : ws) {
+            if (ws == null || ws.isEmpty()) return null;
+            // 屏幕尺寸用于过滤“贴边窄条”：此前会选中系统通知条（如 2160x96）之类的小窗口，
+            // 导致识图截图被裁成一条。真实游戏窗口面积必然占屏幕相当比例。
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            final int sw = Math.max(1, dm.widthPixels);
+            final int sh = Math.max(1, dm.heightPixels);
+            final long minArea = (long) sw * sh / 8;   // 至少约 1/8 屏
+            AccessibilityWindowInfo best = null;
+            long bestArea = 0;
+            android.graphics.Rect r = new android.graphics.Rect();
+            for (int i = 0; i < ws.size(); i++) {
+                AccessibilityWindowInfo w = ws.get(i);
                 if (w == null) continue;
                 try {
-                    int type = w.getType();
-                    if (type == AccessibilityWindowInfo.TYPE_INPUT_METHOD
-                            || type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
+                    // 只认应用窗口：输入法 / 无障碍层 / 系统窗口（状态栏、通知条等）一律排除。
+                    if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                } catch (Throwable ignored) { continue; }
+                try {
+                    AccessibilityNodeInfo root = w.getRoot();
+                    String pkg = root == null ? null : String.valueOf(root.getPackageName());
+                    if (pkg != null && isOwnPackage(pkg)) continue;   // 自己的面板
                 } catch (Throwable ignored) {}
-                AccessibilityNodeInfo root = null;
-                try { root = w.getRoot(); } catch (Throwable ignored) {}
-                String pkg = root == null ? null : String.valueOf(root.getPackageName());
-                if (pkg != null && !isOwnPackage(pkg)) return w;
+                try {
+                    r.setEmpty();
+                    w.getBoundsInScreen(r);
+                } catch (Throwable ignored) { continue; }
+                if (r.isEmpty() || r.width() <= 0 || r.height() <= 0) continue;
+                long area = (long) r.width() * r.height();
+                if (area < minArea) continue;                          // 通知条、气泡等小窗口
+                if (area > bestArea) { bestArea = area; best = w; }    // 取面积最大者（游戏通常全屏）
             }
+            return best;
         } catch (Throwable ignored) {}
         return null;
     }
