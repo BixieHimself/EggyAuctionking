@@ -51,6 +51,8 @@ public class PreviewEntry implements UiPlugin {
     private Runnable syncOverlayBall;
     /** 纯显示 HUD：权限状态变化时在系统 HUD 窗口与 Activity 内容视图之间迁移。 */
     private final java.util.List<View> hudViews = new java.util.ArrayList<>();
+    /** 面板层：权限状态变化时在系统面板窗口与 Activity 内容视图之间迁移。 */
+    private final java.util.List<View> panelViews = new java.util.ArrayList<>();
 
     @Override
     public boolean onActivityResult(Activity host, int requestCode, int resultCode, android.content.Intent data) {
@@ -155,10 +157,18 @@ public class PreviewEntry implements UiPlugin {
         boolean has = hostActivity != null && com.pixelsight.ai.AiPermissions.hasOverlay(hostActivity);
         if (has) com.pixelsight.overlay.OverlayWindow.install(hostActivity);
         else com.pixelsight.overlay.OverlayWindow.releaseHud();
+        // 点球时也能触发一次迁移，避免首次装配落在 Activity 里后永远回不来
+        com.pixelsight.overlay.OverlayWindow.preparePanelUi = this::migratePanelViews;
         migrateHudViews();
+        migratePanelViews();
         // 关键：用"系统球机制是否真的可用"判断，而不是裸看权限。
         // 权限有但球窗口挂不上时，必须保留应用内球，不能出现两个球都没有的情况。
-        boolean sysBall = com.pixelsight.overlay.OverlayBall.isAvailable();
+        // 只有系统球可用且面板 UI 确实落在 overlay 容器里，才让应用内球下岗；
+        // 否则保留应用内球兜底，避免出现"两个球都没有 / 点了没反应"。
+        boolean panelOnOverlay = com.pixelsight.overlay.OverlayWindow.container() != null
+                && ClickGuiView.instance != null
+                && ClickGuiView.instance.getParent() == com.pixelsight.overlay.OverlayWindow.container();
+        boolean sysBall = com.pixelsight.overlay.OverlayBall.isAvailable() && panelOnOverlay;
         if (floatingButton == null) return;
         if (sysBall) {
             floatingButton.setVisibility(View.GONE);
@@ -187,6 +197,23 @@ public class PreviewEntry implements UiPlugin {
         }
     }
 
+    /** 授权后把面板 UI 与输入框搬到系统面板窗口；撤销后搬回 Activity 内。 */
+    private void migratePanelViews() {
+        if (hostRootLayout == null || panelViews.isEmpty()) return;
+        boolean has = hostActivity != null && com.pixelsight.ai.AiPermissions.hasOverlay(hostActivity);
+        FrameLayout target = has ? com.pixelsight.overlay.OverlayWindow.container() : hostRootLayout;
+        if (target == null) return;
+        for (View v : panelViews) {
+            try {
+                if (v.getParent() == target) continue;
+                android.view.ViewGroup.LayoutParams old = v.getLayoutParams();
+                if (v.getParent() instanceof android.view.ViewGroup)
+                    ((android.view.ViewGroup) v.getParent()).removeView(v);
+                target.addView(v, old != null ? old : new FrameLayout.LayoutParams(-1, -1));
+            } catch (Throwable ignored) {}
+        }
+    }
+
     /** 登录校验完成后装配真正的主面板与悬浮球。 */
     private void attachMainUi(Activity host, FrameLayout rootLayout) {
         // 原项目（Dinosaur）式系统悬浮球：有“显示在其他应用上层”权限时，球挂独立 overlay
@@ -200,6 +227,7 @@ public class PreviewEntry implements UiPlugin {
         final FrameLayout hud = overlayUi ? com.pixelsight.overlay.OverlayWindow.hudContainer() : rootLayout;
         mainUiAttached = true;
         hudViews.clear();
+        panelViews.clear();
 
         ArrayListView arrayListView = new ArrayListView(host);
         hudViews.add(arrayListView);
@@ -209,12 +237,15 @@ public class PreviewEntry implements UiPlugin {
         hiddenInput.setAlpha(0f); hiddenInput.setSingleLine(true);
         tintInputCursor(hiddenInput, ClickGuiView.accentColor());
         ui.addView(hiddenInput, new FrameLayout.LayoutParams(1, 1));
+        panelViews.add(hiddenInput);
 
         ui.addView(clickGuiView, new FrameLayout.LayoutParams(-1, -1));
+        panelViews.add(clickGuiView);
 
         solsticeGuiView = new SolsticeGuiView(host);
         solsticeGuiView.setElevation(20f);
         ui.addView(solsticeGuiView, new FrameLayout.LayoutParams(-1, -1));
+        panelViews.add(solsticeGuiView);
 
         DynamicIslandView islandView = new DynamicIslandView(host);
         islandView.setElevation(15f);
@@ -266,6 +297,7 @@ public class PreviewEntry implements UiPlugin {
         tintInputCursor(aiInput, ClickGuiView.accentColor());
         aiInput.setVisibility(View.GONE);
         ui.addView(aiInput, new FrameLayout.LayoutParams(1, 1));
+        panelViews.add(aiInput);
         aiInput.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -290,6 +322,7 @@ public class PreviewEntry implements UiPlugin {
         modalInput.setSaveEnabled(false);
         modalInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         ui.addView(modalInput, new FrameLayout.LayoutParams(1, 1));
+        panelViews.add(modalInput);
         modalInput.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -424,6 +457,9 @@ public class PreviewEntry implements UiPlugin {
                 hideKeyboard(host, hiddenInput);
             }).start();
         });
+
+        // 后面才创建的输入框等一并搬到正确落点
+        migratePanelViews();
     }
 
     @Override

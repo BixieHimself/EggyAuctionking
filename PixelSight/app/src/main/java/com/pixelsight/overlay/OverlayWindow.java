@@ -20,14 +20,15 @@ import com.pixelsight.gui.SolsticeGuiView;
  * 与 OverlayBall 同一套 TYPE_APPLICATION_OVERLAY / WindowManager 机制的两个独立窗口：
  *
  * 1) HUD 常驻窗口：承载灵动岛 / 通知 / ArrayList 等纯显示 HUD，退出软件后仍在桌面或其他
- *    App 上可见。参照 OpenClickGUI 原版 Sapphire 的 touchPassthroughAlpha 做法：
- *    FLAG_NOT_TOUCHABLE + 窗口级 alpha 不超过系统允许的最大遮挡不透明度，
- *    让 Android 12+ 的「不受信任触摸拦截」放行穿透，同时不吞任何点击。
- *    只用一个 HUD 窗口，避免多个窗口的遮挡不透明度合成后超过上限。
+ *    App 上可见。参照 OpenClickGUI 原版 Sapphire / Fabric 的做法：FLAG_NOT_TOUCHABLE +
+ *    窗口级 alpha 不超过系统允许的最大遮挡不透明度，让 Android 12+ 放行穿透，不吞点击。
  * 2) 面板窗口：只在 GUI 打开时 addView（可交互、软键盘可用），关闭动画结束即 removeView。
  *
+ * 窗口挂载状态一律用显式布尔标志记录，跟原版 LiquidPE 的 buttonAttached / clickGuiAttached、
+ * Sapphire 的 windowsAttached 一致。不能用 isAttachedToWindow() 在 addView 后立刻判断：
+ * attach 回调是异步的，刚加完常返回 false，会把 UI 装错地方、点球开不了面板。
+ *
  * 全程不使用 @hide API、反射、动态代理或 dispatchTouchEvent 吞事件。
- * 权限结论不缓存，授权/撤销后由 PreviewEntry 的生命周期回调重新检查。
  */
 public final class OverlayWindow {
 
@@ -41,8 +42,13 @@ public final class OverlayWindow {
     private static FrameLayout container;          // 面板窗口（按需挂载）
     private static WindowManager.LayoutParams hudLp;
     private static FrameLayout hudContainer;       // HUD 窗口（常驻）
+    private static boolean panelAdded = false;
+    private static boolean hudAdded = false;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Runnable DETACH = () -> detachPanel();
+
+    /** 由 PreviewEntry 注册：点球时确保面板 UI 已落在 container 里（权限后补装也能自愈）。 */
+    public static Runnable preparePanelUi;
 
     private OverlayWindow() {}
 
@@ -77,7 +83,8 @@ public final class OverlayWindow {
                 container = new FrameLayout(app);
             }
             attachHud(app);
-            return hudAttached();
+            // 返回"机制就绪"，不用 addView 后的异步 attach 状态当判据
+            return container != null && wm != null;
         } catch (Throwable t) {
             return false;
         }
@@ -85,7 +92,7 @@ public final class OverlayWindow {
 
     /** HUD 窗口常驻：FLAG_NOT_TOUCHABLE 让触摸交给下层，窗口级 alpha 保证系统放行穿透。 */
     private static void attachHud(Context app) {
-        if (hudAttached()) return;
+        if (hudAdded) return;
         if (hudContainer == null) {
             hudLp = new WindowManager.LayoutParams(
                     WindowManager.LayoutParams.MATCH_PARENT,
@@ -107,11 +114,13 @@ public final class OverlayWindow {
         }
         try {
             wm.addView(hudContainer, hudLp);
+            hudAdded = true;
             // 全屏 HUD 窗口后加会压在系统悬浮球上面，重新 addView 一次把 E 球提到最上层
-            //（与原版 LiquidPE 的 bringButtonToFront 一致），否则 E 球会被盖住看不见。
-            OverlayBall.bringToFront();
+            //（与原版 LiquidPE 的 bringButtonToFront 一致）。放到下一帧，避免打断本次触摸序列。
+            MAIN.post(OverlayBall::bringToFront);
         } catch (Throwable ignored) {
             // 权限状态尚未同步时保留对象，下次重检直接重挂
+            hudAdded = false;
         }
     }
 
@@ -127,9 +136,7 @@ public final class OverlayWindow {
         }
     }
 
-    public static synchronized boolean hudAttached() {
-        return hudContainer != null && hudContainer.isAttachedToWindow();
-    }
+    public static synchronized boolean hudAttached() { return hudAdded && hudContainer != null; }
 
     /** 供 PreviewEntry 装配 HUD（灵动岛 / 通知 / ArrayList）。 */
     public static synchronized FrameLayout hudContainer() { return hudContainer; }
@@ -137,15 +144,14 @@ public final class OverlayWindow {
     /** 权限被撤销时释放 HUD 窗口，HUD 由 PreviewEntry 搬回 Activity 内。 */
     public static synchronized void releaseHud() {
         try {
-            if (wm != null && hudContainer != null && hudContainer.isAttachedToWindow())
-                wm.removeView(hudContainer);
+            if (wm != null && hudContainer != null && hudAdded)
+                wm.removeViewImmediate(hudContainer);
         } catch (Throwable ignored) {}
+        hudAdded = false;
     }
 
     /** 面板窗口当前是否挂载（即 GUI 是否处于打开态）。 */
-    public static synchronized boolean isInstalled() {
-        return container != null && container.isAttachedToWindow();
-    }
+    public static synchronized boolean isInstalled() { return panelAdded && container != null; }
 
     /** 供 PreviewEntry 装配面板 UI（ClickGUI / Solstice / 输入框），窗口只在 GUI 打开时挂载。 */
     public static synchronized FrameLayout container() { return container; }
@@ -165,9 +171,10 @@ public final class OverlayWindow {
     private static synchronized void detachPanel() {
         if (container == null || lp == null || wm == null) return;
         if (guiVisible()) { syncState(); return; }
-        if (isInstalled()) {
-            try { wm.removeView(container); } catch (Throwable ignored) {}
+        if (panelAdded) {
+            try { wm.removeViewImmediate(container); } catch (Throwable ignored) {}
         }
+        panelAdded = false;
         lp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
     }
@@ -180,18 +187,19 @@ public final class OverlayWindow {
         if (open) {
             int flags = lp.flags & ~(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                     | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
-            if (!isInstalled()) {
+            if (!panelAdded) {
                 try {
                     lp.flags = flags;
                     wm.addView(container, lp);
-                    OverlayBall.bringToFront();
+                    panelAdded = true;
+                    MAIN.post(OverlayBall::bringToFront);
                 } catch (Throwable ignored) {}
             } else if (lp.flags != flags) {
                 lp.flags = flags;
                 try { wm.updateViewLayout(container, lp); } catch (Throwable ignored) {}
             }
             container.invalidate();
-        } else if (isInstalled()) {
+        } else if (panelAdded) {
             MAIN.postDelayed(DETACH, CLOSE_ANIM_MS + 20);
         } else {
             lp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -202,14 +210,29 @@ public final class OverlayWindow {
     /** 点球直接打开面板：不拉起任何 Activity，不跳转。 */
     public static synchronized boolean showPanel(Context ctx) {
         if (!install(ctx)) return false;
+        // 权限后补装 / 首次装配落到 Activity 的情况，点击时先把面板 UI 搬到 container
+        if (preparePanelUi != null) {
+            try { preparePanelUi.run(); } catch (Throwable ignored) {}
+        }
         ClickGuiView g = ClickGuiView.instance;
-        if (g == null || container == null || g.getParent() != container) return false;
+        if (g == null || container == null) return false;
+        if (g.getParent() != container) {
+            // 兜底：即使 PreviewEntry 未注册回调，也把面板 View 迁进容器
+            try {
+                if (g.getParent() instanceof android.view.ViewGroup)
+                    ((android.view.ViewGroup) g.getParent()).removeView(g);
+                container.addView(g, new FrameLayout.LayoutParams(-1, -1));
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
         try {
-            if (!isInstalled()) {
+            if (!panelAdded) {
                 lp.flags &= ~(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
                 wm.addView(container, lp);
-                OverlayBall.bringToFront();
+                panelAdded = true;
+                MAIN.post(OverlayBall::bringToFront);
             }
             if (!g.isVisible) g.openGui(0, 0);
             syncState();
