@@ -30,8 +30,12 @@ import com.pixelsight.gui.ClickGuiView;
  *   - 位置记忆到 SharedPreferences，下次安装窗口时还原；
  *   - 面板打开 / 触发模式藏球 / 小窗收球时由 PreviewEntry 调 setHidden 移除窗口。
  *
+ * 窗口只有 160x160（FLAG_NOT_TOUCH_MODAL 让球外触摸直接落到下层），不使用全屏透明
+ * 容器，也不需要任何 @hide API / 反射来"放行"触摸。点球直接在系统层开面板，不跳转。
+ *
  * 没有悬浮窗权限（Settings.canDrawOverlays == false）时 install 返回 false，
- * PreviewEntry 回退到原应用内球。预览壳未声明 SYSTEM_ALERT_WINDOW，永远走回退。
+ * PreviewEntry 回退到原应用内球；该结论不缓存，授权回来后可随时重检重挂。
+ * 预览壳未声明 SYSTEM_ALERT_WINDOW，永远走回退。
  */
 public final class OverlayBall {
 
@@ -48,30 +52,38 @@ public final class OverlayBall {
 
     private OverlayBall() {}
 
-    /** 有权限且窗口挂载成功返回 true；已装过时幂等返回 true。 */
+    /** 有权限且窗口挂载成功返回 true；已装过时幂等返回 true。授权状态变化后可再次调用。 */
     public static synchronized boolean install(Context ctx) {
         try {
             if (ctx == null) return false;
-            if (ball != null) return true;
+            if (isInstalled()) return true;
+            // 每次实时查，绝不把"没权限"缓存成永久结论
             if (!Settings.canDrawOverlays(ctx)) return false;
-            app = ctx.getApplicationContext();
-            wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
-            lp = new WindowManager.LayoutParams(
-                    SIZE, SIZE, overlayType(),
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                    PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.TOP | Gravity.START;
+            if (app == null) app = ctx.getApplicationContext();
+            if (wm == null) wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
+            if (ball == null) {
+                lp = new WindowManager.LayoutParams(
+                        SIZE, SIZE, overlayType(),
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                        PixelFormat.TRANSLUCENT);
+                lp.gravity = Gravity.TOP | Gravity.START;
+                ball = new BallView(app);
+            }
             restorePos(lp);
-            ball = new BallView(app);
             wm.addView(ball, lp);
             shown = true;
             return true;
         } catch (Throwable t) {
-            ball = null;
-            shown = false;
-            return false;
+            // addView 失败（多为权限状态尚未同步）时保留已建对象，下次重检直接重挂
+            shown = ball != null && ball.isAttachedToWindow();
+            return shown;
         }
+    }
+
+    /** 球窗口是否真的挂在 WindowManager 上（权限被撤销时系统会自动摘除）。 */
+    public static synchronized boolean isInstalled() {
+        return ball != null && shown && ball.isAttachedToWindow();
     }
 
     static int overlayType() {
@@ -88,11 +100,14 @@ public final class OverlayBall {
     /** true = 隐藏（移除窗口）；false = 显示。幂等，可在主线程随意调。 */
     public static synchronized void setHidden(boolean hide) {
         try {
-            if (wm == null || ball == null || hide == !shown) return;
+            if (wm == null || ball == null) return;
+            boolean isShown = isInstalled();   // 权限撤销后系统会自行摘除，这里能自愈
+            if (hide != isShown) return;   // 目标状态已达成，无需操作
             if (hide) {
                 wm.removeView(ball);
                 shown = false;
             } else {
+                if (app == null || !Settings.canDrawOverlays(app)) return;
                 restorePos(lp);
                 wm.addView(ball, lp);
                 shown = true;
@@ -199,25 +214,18 @@ public final class OverlayBall {
             return super.onTouchEvent(e);
         }
 
-        /** 点球：直接在系统悬浮容器里打开面板，绝不拉起 Activity。 */
+        /** 点球：直接在系统层打开面板，绝不拉起 Activity、不跳转。 */
         private void launchPanel() {
-            OverlayWindow.install(app);
-            scheduleOpen(0);
+            if (OverlayWindow.showPanel(app)) return;
+            scheduleOpen(0);   // 界面代码还没装配（如首次冷启动）时稍后重试，仍不跳转
         }
 
-        /** 沿用原轮询思路等 overlay 容器里的面板装配好再开（壳代码不动）。 */
+        /** 沿用原轮询思路等面板装配好再开（壳代码不动，全程不 startActivity）。 */
         private void scheduleOpen(final int n) {
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 try {
-                    ClickGuiView g = ClickGuiView.instance;
-                    if (g != null && g.isAttachedToWindow()
-                            && OverlayWindow.isInstalled()
-                            && OverlayWindow.container() == g.getParent()) {
-                        if (!g.isVisible) g.openGui(0, 0);
-                        OverlayWindow.syncState();
-                        return;
-                    }
-                    if (n < 12) scheduleOpen(n + 1);   // 首次冷启动要过认证页，多等一会
+                    if (OverlayWindow.showPanel(app)) return;
+                    if (n < 12) scheduleOpen(n + 1);
                 } catch (Throwable ignored) {}
             }, 300);
         }

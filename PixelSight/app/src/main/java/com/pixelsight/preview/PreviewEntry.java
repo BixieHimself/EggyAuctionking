@@ -37,6 +37,18 @@ public class PreviewEntry implements UiPlugin {
     private ClickGuiView clickGuiView;
     private SolsticeGuiView solsticeGuiView;
 
+    /** 授权页返回后的重检退避：部分 ROM 的权限状态同步有数百毫秒延迟。 */
+    private static final long[] PERMISSION_RETRY = {0L, 150L, 400L, 1000L};
+    private static final android.os.Handler MAIN =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private static android.app.Application.ActivityLifecycleCallbacks PERMISSION_CALLBACKS;
+
+    private Activity hostActivity;
+    private boolean mainUiAttached;
+    private boolean overlayBall;
+    private FloatingButtonView floatingButton;
+    private Runnable syncOverlayBall;
+
     @Override
     public boolean onActivityResult(Activity host, int requestCode, int resultCode, android.content.Intent data) {
         // 9001 录屏授权：授了就开始原生帧率推流（识图引擎的帧源），没授只记状态。
@@ -92,6 +104,66 @@ public class PreviewEntry implements UiPlugin {
         });
         rootLayout.addView(authPanel, new FrameLayout.LayoutParams(-1, -1));
         host.setContentView(rootLayout);
+        hostActivity = host;
+        installOverlayPermissionMonitor(host);
+    }
+
+    /**
+     * 悬浮窗权限没有系统广播，标准做法是在窗口重新获得焦点 / Activity resume 时实时重查，
+     * 并对部分 ROM 的状态同步延迟做退避重试。授权回来立即补装球，无需重启 App。
+     */
+    private void installOverlayPermissionMonitor(Activity host) {
+        try {
+            if (PERMISSION_CALLBACKS != null) return;
+            final android.app.Application app = host.getApplication();
+            PERMISSION_CALLBACKS = new android.app.Application.ActivityLifecycleCallbacks() {
+                @Override public void onActivityResumed(Activity a) {
+                    if (a == hostActivity) checkOverlayPermissionWithBackoff(0);
+                }
+                @Override public void onActivityCreated(Activity a, android.os.Bundle b) {}
+                @Override public void onActivityStarted(Activity a) {}
+                @Override public void onActivityPaused(Activity a) {}
+                @Override public void onActivityStopped(Activity a) {}
+                @Override public void onActivitySaveInstanceState(Activity a, android.os.Bundle b) {}
+                @Override public void onActivityDestroyed(Activity a) {}
+            };
+            app.registerActivityLifecycleCallbacks(PERMISSION_CALLBACKS);
+        } catch (Throwable ignored) {}
+    }
+
+    private void checkOverlayPermissionWithBackoff(final int attempt) {
+        if (attempt >= PERMISSION_RETRY.length) return;
+        MAIN.postDelayed(() -> {
+            try {
+                Activity host = hostActivity;
+                if (host == null || !mainUiAttached) return;
+                boolean has = com.pixelsight.ai.AiPermissions.hasOverlay(host);
+                boolean sys = com.pixelsight.overlay.OverlayBall.isInstalled();
+                if (has && !sys) {
+                    if (com.pixelsight.overlay.OverlayBall.install(host)) applyOverlayBallUi();
+                } else if (!has && sys) {
+                    com.pixelsight.overlay.OverlayBall.setHidden(true);
+                    applyOverlayBallUi();
+                }
+                checkOverlayPermissionWithBackoff(attempt + 1);
+            } catch (Throwable ignored) {}
+        }, PERMISSION_RETRY[attempt]);
+    }
+
+    /** 系统悬浮球可用 → 应用内球下岗；不可用（含权限撤销）→ 应用内球顶上。 */
+    private void applyOverlayBallUi() {
+        if (floatingButton == null) return;
+        boolean sys = com.pixelsight.overlay.OverlayBall.isInstalled();
+        if (sys) {
+            floatingButton.setVisibility(View.GONE);
+            ClickGuiView.floatingBall = null;   // 防 setBallVisible 把旧球拉回来
+        } else {
+            floatingButton.setVisibility(View.VISIBLE);
+            ClickGuiView.registerFloatingBall(floatingButton);
+        }
+        overlayBall = sys;
+        if (sys && hostActivity != null) com.pixelsight.overlay.OverlayWindow.install(hostActivity);
+        if (syncOverlayBall != null) syncOverlayBall.run();
     }
 
     /** 登录校验完成后装配真正的主面板与悬浮球。 */
@@ -99,13 +171,12 @@ public class PreviewEntry implements UiPlugin {
         // 原项目（Dinosaur）式系统悬浮球：有“显示在其他应用上层”权限时，球挂独立 overlay
         // 窗口（TYPE_APPLICATION_OVERLAY），游戏内可见、退出软件后仍在；无权限回退应用内球
         //（预览壳没声明悬浮窗权限，永远走回退，不影响预览链路）。
-        final boolean overlayBall = com.pixelsight.overlay.OverlayBall.install(host);
-        // 有权限时整套 UI 也挂进同一个 overlay 机制的容器窗口，应用退到后台后系统层仍有面板。
+        overlayBall = com.pixelsight.overlay.OverlayBall.install(host);
+        // 有权限时整套 UI 也交给同一套 overlay 机制：面板窗口只在 GUI 打开时挂载，
+        // 关闭态不挂任何全屏窗口，下层触摸完全不受影响（无需隐藏 API / 反射放行）。
         final boolean overlayUi = overlayBall && com.pixelsight.overlay.OverlayWindow.install(host);
         final FrameLayout ui = overlayUi ? com.pixelsight.overlay.OverlayWindow.container() : rootLayout;
-        if (overlayUi) {
-            DynamicIslandView.onPillRectChanged = r -> com.pixelsight.overlay.OverlayWindow.updateTouchableRegion(r);
-        }
+        mainUiAttached = true;
 
         ArrayListView arrayListView = new ArrayListView(host);
         ui.addView(arrayListView, new FrameLayout.LayoutParams(-1, -1));
@@ -129,38 +200,32 @@ public class PreviewEntry implements UiPlugin {
         notifView.setElevation(25f);
         ui.addView(notifView, new FrameLayout.LayoutParams(-1, -1));
 
-        FloatingButtonView floatingButton = new FloatingButtonView(host);
+        floatingButton = new FloatingButtonView(host);
         FrameLayout.LayoutParams btnParams = new FrameLayout.LayoutParams(160, 160);
         btnParams.gravity = Gravity.TOP | Gravity.START;
         btnParams.leftMargin = 80; btnParams.topMargin = 80;
         floatingButton.setElevation(30f);
         ui.addView(floatingButton, btnParams);
 
-        if (overlayBall) {
-            floatingButton.setVisibility(View.GONE);   // 应用内球下岗（仍留布局，占位无害）
-            ClickGuiView.floatingBall = null;          // 防 setBallVisible 把旧球拉回来
-        } else {
-            ClickGuiView.registerFloatingBall(floatingButton);
-        }
+        applyOverlayBallUi();
 
         ClickGuiView.onModuleToggled = () -> {
             arrayListView.invalidate(); notifView.invalidate(); islandView.invalidate();
         };
 
-        // 悬浮球可见性统一同步：面板打开 / 触发模式要求藏球 / 小窗收球，任一变化都作用到 overlay 球。
-        final Runnable syncOverlayBall = () -> {
+        // 悬浮球可见性统一同步：面板打开 / 触发模式要求藏球 / 小窗收球，任一变化都作用到系统悬浮球。
+        // 每次查真实挂载状态，权限后补装或撤销后回退都能立刻生效。
+        syncOverlayBall = () -> {
             try {
                 boolean hide = ClickGuiView.isGuiVisible() || ClickGuiView.triggerMode != 0 || !ClickGuiView.ballVisibleState;
-                if (overlayBall) com.pixelsight.overlay.OverlayBall.setHidden(hide);
+                if (com.pixelsight.overlay.OverlayBall.isInstalled())
+                    com.pixelsight.overlay.OverlayBall.setHidden(hide);
                 com.pixelsight.overlay.OverlayWindow.syncState();
             } catch (Throwable ignored) {}
         };
-        ClickGuiView.onGuiVisibilityChanged = () -> {};
-        if (overlayBall) {
-            ClickGuiView.onGuiVisibilityChanged = syncOverlayBall;
-            ClickGuiView.onBallVisibleChanged = syncOverlayBall;
-            syncOverlayBall.run();   // 初始对齐（面板未开 → 球显示）
-        }
+        ClickGuiView.onGuiVisibilityChanged = syncOverlayBall;
+        ClickGuiView.onBallVisibleChanged = syncOverlayBall;
+        syncOverlayBall.run();   // 初始对齐（面板未开 → 球显示）
 
         EditText aiInput = new EditText(host);
         // 跟随当前主题的半透明输入框背景（浅色/深色与强调色都联动）
@@ -288,7 +353,7 @@ public class PreviewEntry implements UiPlugin {
                 floatingButton.setVisibility(View.VISIBLE);
                 floatingButton.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(300).start();
             }
-            if (overlayBall) syncOverlayBall.run();   // 触发模式藏/显球同步到系统悬浮球
+            if (syncOverlayBall != null) syncOverlayBall.run();   // 触发模式藏/显球同步到系统悬浮球
         };
 
         ClickGuiView.onGuiModeSwitched = () -> {
