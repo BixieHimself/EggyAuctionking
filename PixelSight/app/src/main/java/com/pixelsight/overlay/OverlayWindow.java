@@ -20,6 +20,10 @@ import android.widget.FrameLayout;
 import com.pixelsight.gui.ClickGuiView;
 import com.pixelsight.gui.SolsticeGuiView;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+
 /**
  * 复用 OverlayBall 的 TYPE_APPLICATION_OVERLAY / WindowManager 机制，装一整个全屏容器窗口，
  * 让面板、灵动岛、通知与输入桥在应用退到后台后依然显示（点球不再拉起 Activity）。
@@ -156,15 +160,33 @@ public final class OverlayWindow {
                 }
             });
             // 系统计算窗口 touchableRegion 时只留灵动岛，capsule 外的触摸直接落到游戏。
+            // addOnComputeInternalInsetsListener / InternalInsetsInfo 是 @hide API（公有
+            // android.jar 里没有，云上 javac 编不过），改走反射 + 动态代理；任一步失败
+            // 就退化为整窗可点，不影响主功能。
             try {
-                getViewTreeObserver().addOnComputeInternalInsetsListener(info -> {
-                    if (filter == null) {
-                        info.setTouchableInsets(ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_CONTENT);
-                    } else {
-                        info.setTouchableInsets(ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_REGION);
-                        info.touchableRegion.set(filter);
-                    }
-                });
+                final Class<?> listenerCls = Class.forName("android.view.ViewTreeObserver$OnComputeInternalInsetsListener");
+                final Class<?> infoCls = Class.forName("android.view.ViewTreeObserver$InternalInsetsInfo");
+                final int insetsContent = infoCls.getField("TOUCHABLE_INSETS_CONTENT").getInt(null);
+                final int insetsRegion = infoCls.getField("TOUCHABLE_INSETS_REGION").getInt(null);
+                final Method setTouchableInsets = infoCls.getMethod("setTouchableInsets", int.class);
+                final Field touchRegionField = infoCls.getField("touchableRegion");
+                final Object listener = Proxy.newProxyInstance(listenerCls.getClassLoader(),
+                        new Class<?>[]{listenerCls}, (proxy, method, args) -> {
+                            try {
+                                if (args != null && args.length > 0 && args[0] != null) {
+                                    if (filter == null) {
+                                        setTouchableInsets.invoke(args[0], insetsContent);
+                                    } else {
+                                        setTouchableInsets.invoke(args[0], insetsRegion);
+                                        ((Region) touchRegionField.get(args[0])).set(filter);
+                                    }
+                                }
+                            } catch (Throwable ignored) {}
+                            return null;
+                        });
+                ViewTreeObserver.class
+                        .getMethod("addOnComputeInternalInsetsListener", listenerCls)
+                        .invoke(getViewTreeObserver(), listener);
             } catch (Throwable ignored) {}
         }
 
