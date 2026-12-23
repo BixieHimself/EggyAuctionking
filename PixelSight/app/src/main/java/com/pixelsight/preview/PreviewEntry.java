@@ -44,10 +44,13 @@ public class PreviewEntry implements UiPlugin {
     private static android.app.Application.ActivityLifecycleCallbacks PERMISSION_CALLBACKS;
 
     private Activity hostActivity;
+    private FrameLayout hostRootLayout;
     private boolean mainUiAttached;
     private boolean overlayBall;
     private FloatingButtonView floatingButton;
     private Runnable syncOverlayBall;
+    /** 纯显示 HUD：权限状态变化时在系统 HUD 窗口与 Activity 内容视图之间迁移。 */
+    private final java.util.List<View> hudViews = new java.util.ArrayList<>();
 
     @Override
     public boolean onActivityResult(Activity host, int requestCode, int resultCode, android.content.Intent data) {
@@ -105,6 +108,7 @@ public class PreviewEntry implements UiPlugin {
         rootLayout.addView(authPanel, new FrameLayout.LayoutParams(-1, -1));
         host.setContentView(rootLayout);
         hostActivity = host;
+        hostRootLayout = rootLayout;
         installOverlayPermissionMonitor(host);
     }
 
@@ -138,13 +142,9 @@ public class PreviewEntry implements UiPlugin {
                 Activity host = hostActivity;
                 if (host == null || !mainUiAttached) return;
                 boolean has = com.pixelsight.ai.AiPermissions.hasOverlay(host);
-                boolean sys = com.pixelsight.overlay.OverlayBall.isInstalled();
-                if (has && !sys) {
-                    if (com.pixelsight.overlay.OverlayBall.install(host)) applyOverlayBallUi();
-                } else if (!has && sys) {
-                    com.pixelsight.overlay.OverlayBall.setHidden(true);
-                    applyOverlayBallUi();
-                }
+                if (has) com.pixelsight.overlay.OverlayBall.install(host);
+                else com.pixelsight.overlay.OverlayBall.setHidden(true);
+                applyOverlayBallUi();   // 幂等：补挂/释放 HUD 窗口、迁移 HUD、同步球显隐
                 checkOverlayPermissionWithBackoff(attempt + 1);
             } catch (Throwable ignored) {}
         }, PERMISSION_RETRY[attempt]);
@@ -152,18 +152,37 @@ public class PreviewEntry implements UiPlugin {
 
     /** 系统悬浮球可用 → 应用内球下岗；不可用（含权限撤销）→ 应用内球顶上。 */
     private void applyOverlayBallUi() {
+        // 用权限本身判断，而不是球是否暂时被 setHidden 隐藏（GUI 打开时会藏球）。
+        boolean has = hostActivity != null && com.pixelsight.ai.AiPermissions.hasOverlay(hostActivity);
+        if (has) com.pixelsight.overlay.OverlayWindow.install(hostActivity);
+        else com.pixelsight.overlay.OverlayWindow.releaseHud();
+        migrateHudViews();
         if (floatingButton == null) return;
-        boolean sys = com.pixelsight.overlay.OverlayBall.isInstalled();
-        if (sys) {
+        if (has) {
             floatingButton.setVisibility(View.GONE);
             ClickGuiView.floatingBall = null;   // 防 setBallVisible 把旧球拉回来
         } else {
             floatingButton.setVisibility(View.VISIBLE);
             ClickGuiView.registerFloatingBall(floatingButton);
         }
-        overlayBall = sys;
-        if (sys && hostActivity != null) com.pixelsight.overlay.OverlayWindow.install(hostActivity);
+        overlayBall = has;
         if (syncOverlayBall != null) syncOverlayBall.run();
+    }
+
+    /** 授权后把 HUD 搬到常驻系统窗口；撤销后搬回 Activity 内，不让 HUD 消失。 */
+    private void migrateHudViews() {
+        if (hostRootLayout == null || hudViews.isEmpty()) return;
+        FrameLayout target = com.pixelsight.overlay.OverlayWindow.hudAttached()
+                ? com.pixelsight.overlay.OverlayWindow.hudContainer() : hostRootLayout;
+        if (target == null) return;
+        for (View v : hudViews) {
+            try {
+                if (v.getParent() == target) continue;
+                if (v.getParent() instanceof android.view.ViewGroup)
+                    ((android.view.ViewGroup) v.getParent()).removeView(v);
+                target.addView(v, new FrameLayout.LayoutParams(-1, -1));
+            } catch (Throwable ignored) {}
+        }
     }
 
     /** 登录校验完成后装配真正的主面板与悬浮球。 */
@@ -172,14 +191,17 @@ public class PreviewEntry implements UiPlugin {
         // 窗口（TYPE_APPLICATION_OVERLAY），游戏内可见、退出软件后仍在；无权限回退应用内球
         //（预览壳没声明悬浮窗权限，永远走回退，不影响预览链路）。
         overlayBall = com.pixelsight.overlay.OverlayBall.install(host);
-        // 有权限时整套 UI 也交给同一套 overlay 机制：面板窗口只在 GUI 打开时挂载，
-        // 关闭态不挂任何全屏窗口，下层触摸完全不受影响（无需隐藏 API / 反射放行）。
+        // 有权限时：HUD 挂常驻系统窗口（FLAG_NOT_TOUCHABLE + 窗口级 alpha，退出软件仍在），
+        // 面板只在 GUI 打开时挂载到另一个可交互窗口；关闭态不吞任何点击（无需隐藏 API / 反射）。
         final boolean overlayUi = overlayBall && com.pixelsight.overlay.OverlayWindow.install(host);
         final FrameLayout ui = overlayUi ? com.pixelsight.overlay.OverlayWindow.container() : rootLayout;
+        final FrameLayout hud = overlayUi ? com.pixelsight.overlay.OverlayWindow.hudContainer() : rootLayout;
         mainUiAttached = true;
+        hudViews.clear();
 
         ArrayListView arrayListView = new ArrayListView(host);
-        ui.addView(arrayListView, new FrameLayout.LayoutParams(-1, -1));
+        hudViews.add(arrayListView);
+        hud.addView(arrayListView, new FrameLayout.LayoutParams(-1, -1));
 
         EditText hiddenInput = new EditText(host);
         hiddenInput.setAlpha(0f); hiddenInput.setSingleLine(true);
@@ -194,11 +216,13 @@ public class PreviewEntry implements UiPlugin {
 
         DynamicIslandView islandView = new DynamicIslandView(host);
         islandView.setElevation(15f);
-        ui.addView(islandView, new FrameLayout.LayoutParams(-1, -1));
+        hudViews.add(islandView);
+        hud.addView(islandView, new FrameLayout.LayoutParams(-1, -1));
 
         NotificationView notifView = new NotificationView(host);
         notifView.setElevation(25f);
-        ui.addView(notifView, new FrameLayout.LayoutParams(-1, -1));
+        hudViews.add(notifView);
+        hud.addView(notifView, new FrameLayout.LayoutParams(-1, -1));
 
         floatingButton = new FloatingButtonView(host);
         FrameLayout.LayoutParams btnParams = new FrameLayout.LayoutParams(160, 160);
@@ -218,8 +242,7 @@ public class PreviewEntry implements UiPlugin {
         syncOverlayBall = () -> {
             try {
                 boolean hide = ClickGuiView.isGuiVisible() || ClickGuiView.triggerMode != 0 || !ClickGuiView.ballVisibleState;
-                if (com.pixelsight.overlay.OverlayBall.isInstalled())
-                    com.pixelsight.overlay.OverlayBall.setHidden(hide);
+                com.pixelsight.overlay.OverlayBall.setHidden(hide);
                 com.pixelsight.overlay.OverlayWindow.syncState();
             } catch (Throwable ignored) {}
         };
