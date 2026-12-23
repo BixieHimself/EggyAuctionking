@@ -174,9 +174,9 @@ public class AiTools {
             mapProps.put("name", prop("string", "推荐传，本局画面左上角绿框「地图名」的文字（先用 screenshot 看图读出）；只认 1001-1008 中文名，查不到/多义返回 ok=false"));
             mapProps.put("room_id", prop("integer", "可选兜底，已确认的房间号 999/1000/1001-1008；未传 name 时按此直查"));
             addTool(arr, "read_map",
-                    "读取当前地图名、房间号、玩法与该地图品质上限（六档品质上限/权重/藏品总数区间）；用 name（地图名文字，screenshot 看左上绿框读出）查房间真值表，内嵌识图引擎可用时自动 OCR 无需传参，绝不凭地图名猜房间号。",
+                    "读取当前地图名、房间号、玩法与该地图品质上限（六档品质上限/权重/藏品总数区间）；优先传 name（本局画面左上绿框「地图名」文字，先 screenshot 看图读出），已确认房间号可传 room_id；绝不猜房间号。",
                     objSchema(new String[0], mapProps));
-            addTool(arr, "read", "按语义名读取当前画面组件并 OCR 出文字。", objSchema(new String[]{"name"}, nameProp));
+            addTool(arr, "read", "按语义名读取当前界面控件的文字（无障碍控件树），不是通用 OCR；控件树里没有该语义名时改用 screenshot 看图或 screen_nodes。", objSchema(new String[]{"name"}, nameProp));
             addTool(arr, "click", "按语义名点击画面上的组件（红框/蓝框）。", objSchema(new String[]{"name"}, clickProps));
             // touch：坐标级自由触摸，语义名 click 无法命中时的兜底；坐标口径与 dispatchGesture 一致（物理像素），与 grid_cells 的格子行列不同层
             JSONObject touchProps = new JSONObject();

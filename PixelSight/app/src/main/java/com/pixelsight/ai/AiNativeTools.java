@@ -75,7 +75,8 @@ public final class AiNativeTools {
             if ("bid_price".equals(name)) return bidPrice(args);
             if ("view_intel_history".equals(name)) {
                 String py = AiPython.callTool(AiEnv.context(), name, args.toString());
-                return py != null ? py : viewIntelHistory();
+                if (py != null && pyOk(py)) return py;
+                return viewIntelHistory();   // 引擎没就绪时直接读本地记录，不让 AI 卡在重试
             }
             if ("read_map".equals(name)) return readMap(args);
             if ("start_monitor".equals(name)) return startMonitor(args);
@@ -84,9 +85,10 @@ public final class AiNativeTools {
             if ("inspect_cell".equals(name) || "read_grid_count".equals(name) || "grid_cells".equals(name)
                     || "check_intel_now".equals(name) || "info_cards".equals(name)) {
                 String py = AiPython.callTool(AiEnv.context(), name, args.toString());
-                if (py != null) return py;
+                if (py != null && pyOk(py)) return py;
                 out.put("ok", false);
-                out.put("error", "内嵌识图引擎暂不可用（" + AiPython.lastError() + "）；请改用 screenshot 查看画面或 screen_nodes 读取界面控件，再自行判断");
+                out.put("error", "识图引擎未就绪（" + AiPython.lastError()
+                        + "），不要重复调用此工具；改用 screenshot 看图、screen_nodes 读控件，或 view_intel_history 查本地记录，再自行判断");
                 return out.toString();
             }
             out.put("ok", false);
@@ -99,6 +101,12 @@ public final class AiNativeTools {
             } catch (Throwable ignored) {}
         }
         return out.toString();
+    }
+
+    /** 内嵌 Python 工具结果是否真的成功；失败结果一律视为"引擎未就绪"走降级。 */
+    private static boolean pyOk(String py) {
+        try { return new JSONObject(py).optBoolean("ok", false); }
+        catch (Throwable ignored) { return false; }
     }
 
     // ---------- 基础：无障碍服务 / 控件树注册表 ----------
@@ -721,7 +729,9 @@ public final class AiNativeTools {
         if (ctx != null) {
             try {
                 String py = AiPython.callTool(ctx, "read_map", args.toString());
-                if (py != null) return py;
+                // 引擎"启动了但工具失败"时不能把 ok=false 直接丢给 AI，否则会一直重试；
+                // 继续走下面的 Java 侧降级（name / room_id 查静态真值表）。
+                if (py != null && pyOk(py)) return py;
             } catch (Throwable ignored) {}
         }
         // ② 引擎不可用：AI 原生识图回填——先 screenshot 看左上绿框「地图名」，把文字作为 name 传入

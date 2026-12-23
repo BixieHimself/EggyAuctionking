@@ -77,7 +77,21 @@ public final class AiPython {
                 if (module == null) { lastError = "module eggy_bridge missing"; return; }
                 Method invoke = module.getClass().getMethod("callAttr", String.class, Object[].class);
                 String conf = callMethod(module, invoke, "configure", new Object[]{archive.getAbsolutePath()});
-                if (conf != null) Log.i(TAG, "embedded python configured: " + summarize(conf));
+                // configure 只是预热：返回 ok/loaded 才是真的可用。以前不看结果就标记 available，
+                // 导致框架没起来时每个工具都返回 ok=false，AI 反复重试 OCR/识图工具。
+                if (conf == null) { lastError = "python configure returned null"; return; }
+                try {
+                    org.json.JSONObject o = new org.json.JSONObject(conf);
+                    if (!o.optBoolean("ok", false) || !o.optBoolean("loaded", false)) {
+                        lastError = "python configure failed: " + o.optString("error", conf);
+                        Log.w(TAG, lastError);
+                        return;   // 保留下次重检自动重试
+                    }
+                } catch (Throwable te) {
+                    lastError = "python configure invalid: " + summarize(conf);
+                    return;
+                }
+                Log.i(TAG, "embedded python configured: " + summarize(conf));
                 bridgeModule = module;
                 callAttr = invoke;
                 available = true;
@@ -126,12 +140,17 @@ public final class AiPython {
         return call("poll_events", afterSeq);
     }
 
-    /** 把 JPEG 帧直接送入内嵌识图引擎；不可用时返回 false。 */
+    /**
+     * 把 JPEG 帧直接送入内嵌识图引擎；不可用时返回 false。
+     * 用 base64 字符串传参，不依赖 Chaquopy 对 Java byte[] 的转换口径（不同版本行为不一致，
+     * 曾导致 push_frame_jpeg 里 bytes(data) 失败、帧永远进不去，OCR/识图全链路无数据）。
+     */
     public static boolean pushFrame(Context ctx, byte[] jpeg) {
         ensureStarted(ctx);
         if (!available || jpeg == null || jpeg.length == 0) return false;
-        String r = call("push_frame_jpeg", (Object) jpeg);
-        return r != null && r.startsWith("{\"ok\":true") || (r != null && r.contains("\"ok\": true"));
+        String b64 = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP);
+        String r = call("push_frame_jpeg_b64", b64);
+        return r != null && (r.contains("\"ok\":true") || r.contains("\"ok\": true"));
     }
 
     /** 将 APK assets 内的素材包复制到应用私有目录，供 imagequant 直接以文件系统路径读取。 */

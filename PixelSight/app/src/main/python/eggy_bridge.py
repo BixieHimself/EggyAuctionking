@@ -4,7 +4,8 @@
 Java 侧 AiPython 通过反射拿到本模块，调用：
   configure(archive_path)       设置素材包路径并预热框架
   call_tool(name, args_json)    执行识图类工具，返回 JSON 字符串
-  push_frame_jpeg(data)         接收录屏服务送来的 JPEG 帧，返回 JSON 字符串
+  push_frame_jpeg_b64(b64)     接收录屏服务送来的 base64 JPEG 帧，返回 JSON 字符串
+  push_frame_jpeg(data)         兼容 bytes/base64 字符串的推帧入口
   poll_events(after_seq)        拉取被动事件（情报卡 / 对局起止 / 自动查询），返回 JSON 字符串
   status()                      探活
 """
@@ -62,12 +63,25 @@ def call_tool(name, args_json="{}"):
                        "trace": traceback.format_exc()[-600:]})
 
 
+def push_frame_jpeg_b64(b64):
+    """Java 侧以 base64 字符串传入 JPEG；避开 Chaquopy 对 byte[] 的转换差异。"""
+    try:
+        import base64 as _b64
+        return push_frame_jpeg(_b64.b64decode(str(b64)))
+    except Exception as exc:
+        return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})
+
+
 def push_frame_jpeg(data):
     try:
         from io import BytesIO
         from PIL import Image
 
-        raw = bytes(data)
+        if isinstance(data, str):
+            import base64 as _b64
+            raw = _b64.b64decode(data)
+        else:
+            raw = bytes(data)
         if not raw:
             return '{"ok":false,"error":"empty frame"}'
         img = Image.open(BytesIO(raw)).convert("RGB")

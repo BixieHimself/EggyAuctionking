@@ -217,6 +217,10 @@ public class ClickGuiView extends View {
     public static volatile boolean ballVisibleState = true;
     /** setBallVisible 生效后的回调（主线程），用于把同样的可见性同步到系统悬浮球。 */
     public static Runnable onBallVisibleChanged;
+    /** AI 小窗矩形变化回调（主线程，绘制帧内触发）；null 表示退出小窗。供悬浮窗输入层定位。 */
+    public static MiniRectListener onMiniRectChanged;
+    public interface MiniRectListener { void onMiniRect(RectF rect); }
+    private final RectF lastMiniRectForOverlay = new RectF();
     private final List<RectF> aiToolHitRects = new ArrayList<>();
     private final List<String> aiToolHitKeys = new ArrayList<>();
     private final List<RectF> aiSessionMoreRects = new ArrayList<>();
@@ -1144,6 +1148,18 @@ public class ClickGuiView extends View {
         }
         
         panelRect.set(left, top, left + curW, top + curH);
+        // 小窗矩形推给悬浮窗输入层：只在矩形真正变化时通知，避免每帧无谓更新窗口参数
+        if (onMiniRectChanged != null) {
+            if (isMini && miniAnim > 0.99f) {
+                if (!panelRect.equals(lastMiniRectForOverlay)) {
+                    lastMiniRectForOverlay.set(panelRect);
+                    onMiniRectChanged.onMiniRect(new RectF(panelRect));
+                }
+            } else if (!isMini && !lastMiniRectForOverlay.isEmpty()) {
+                lastMiniRectForOverlay.setEmpty();
+                onMiniRectChanged.onMiniRect(null);
+            }
+        }
         sidebarRect.set(left, top, left + (curW * 0.20f), top + curH);
         // 小窗模式：侧栏收起（零宽），AI 会话内容占满小窗
         if (isMini) sidebarRect.set(left, top, left, top + curH);
