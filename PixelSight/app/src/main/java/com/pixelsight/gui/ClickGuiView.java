@@ -1025,6 +1025,32 @@ public class ClickGuiView extends View {
         }
     }
 
+    /**
+     * 由独立小窗状态算出最终小窗矩形（绝对像素），与 onDraw 里 miniAnim=1 的公式一致。
+     * 只依赖恒定的画布尺寸与 miniW/miniH/miniOffX/miniOffY，不受窗口尺寸反向影响。
+     */
+    private RectF computeMiniRect() {
+        float viewW = getWidth(), viewH = getHeight();
+        float tw = miniW > 0 ? miniW : viewW * 0.46f;
+        float th = miniH > 0 ? miniH : viewH * 0.62f;
+        tw = Math.max(MINI_MIN_W, Math.min(viewW - 60f, tw));
+        th = Math.max(MINI_MIN_H, Math.min(viewH - 60f, th));
+        float tl = viewW - tw - 40f + miniOffX;
+        float tt = viewH - th - 60f + miniOffY;
+        tl = Math.max(8f, Math.min(viewW - tw - 8f, tl));
+        tt = Math.max(8f, Math.min(viewH - th - 8f, tt));
+        return new RectF(tl, tt, tl + tw, tt + th);
+    }
+
+    /** 把小窗矩形/退出状态主动推给悬浮窗，不依赖 onDraw 时序。 */
+    private void notifyMiniRect(RectF r) {
+        try {
+            if (r == null) lastMiniRectForOverlay.setEmpty();
+            else lastMiniRectForOverlay.set(r);
+            if (onMiniRectChanged != null) onMiniRectChanged.onMiniRect(r);
+        } catch (Throwable ignored) {}
+    }
+
     /** 进入 AI 小窗：面板收缩为右下角小窗、悬浮球隐藏；无会话时自动接最近会话。 */
     public static void enterMiniMode() {
         try {
@@ -1044,6 +1070,8 @@ public class ClickGuiView extends View {
             }
             self.currentCategoryIndex = 0;
             self.isMini = true;
+            // 窗口立刻缩到小窗尺寸：别处从这一刻起就没有可交互悬浮窗，点击正常
+            self.notifyMiniRect(self.computeMiniRect());
             self.animateMini(1f);
             setBallVisible(false);
             self.syncAiInput();
@@ -1056,6 +1084,8 @@ public class ClickGuiView extends View {
             ClickGuiView self = instance;
             if (self == null || !self.isMini) return;
             self.isMini = false;
+            // 立刻恢复全屏窗口，画布尺寸随之按当前屏幕自适应
+            self.notifyMiniRect(null);
             self.animateMini(0f);
             setBallVisible(true);
             self.syncAiInput();
@@ -1148,16 +1178,13 @@ public class ClickGuiView extends View {
         }
         
         panelRect.set(left, top, left + curW, top + curH);
-        // 小窗矩形推给悬浮窗输入层：只在矩形真正变化时通知，避免每帧无谓更新窗口参数
-        if (onMiniRectChanged != null) {
-            if (isMini && miniAnim > 0.99f) {
-                if (!panelRect.equals(lastMiniRectForOverlay)) {
-                    lastMiniRectForOverlay.set(panelRect);
-                    onMiniRectChanged.onMiniRect(new RectF(panelRect));
-                }
-            } else if (!isMini && !lastMiniRectForOverlay.isEmpty()) {
-                lastMiniRectForOverlay.setEmpty();
-                onMiniRectChanged.onMiniRect(null);
+        // 面板窗口尺寸 = 小窗稳定矩形。动画期间不推插值矩形（否则窗口会被重新拉回
+        // 接近全屏，出现"画了个小窗但整屏可交互窗口还在"的中间态）；进入/退出小窗由
+        // enterMiniMode/exitMiniMode 主动通知，拖动缩放后由这里的稳定矩形逐帧跟随。
+        if (onMiniRectChanged != null && isMini && miniAnim > 0.99f) {
+            if (!panelRect.equals(lastMiniRectForOverlay)) {
+                lastMiniRectForOverlay.set(panelRect);
+                onMiniRectChanged.onMiniRect(new RectF(panelRect));
             }
         }
         sidebarRect.set(left, top, left + (curW * 0.20f), top + curH);

@@ -17,24 +17,24 @@ import com.pixelsight.gui.ClickGuiView;
 import com.pixelsight.gui.SolsticeGuiView;
 
 /**
- * 与 OverlayBall 同一套 TYPE_APPLICATION_OVERLAY / WindowManager 机制的窗口组：
+ * 两类窗口，职责不混：
  *
- * 1) HUD 常驻窗口：承载灵动岛 / 通知 / ArrayList 等纯显示 HUD，退出软件后仍在桌面或其他
- *    App 上可见。FLAG_NOT_TOUCHABLE + 窗口级 alpha 不超过系统允许的最大遮挡不透明度，
- *    让 Android 12+ 放行穿透；它不参与触摸，屏幕其余区域的点击自然落到下层。
- * 2) 面板窗口 windowRoot：只在 GUI 打开时 addView，关闭动画结束即 removeView。
- *    - 大窗模式：MATCH_PARENT 全屏、可交互（用户主动点球打开，本就该接管触摸）。
- *    - 小窗模式：窗口直接缩到小窗矩形大小并定位到该矩形，是**正常的局部悬浮窗**，
- *      不是全屏透明穿透窗，也不需要额外的输入转发窗口。窗口边界就是小窗边界，
- *      窗口外没有可交互悬浮窗，点击正常落到桌面 / 游戏 / 其他 App。
- *    窗口根里放一个全屏尺寸的 host 画布并平移 -rect.left/-rect.top，使 ClickGuiView
- *    仍按原来的全屏坐标系绘制（小窗矩形、拖动条、缩放握把全部不用改），系统自动完成
- *    触摸坐标到 child 坐标系的换算，不存在手动 offsetLocation 转发造成的滑动漂移。
+ * 1) 面板窗口 panelRoot：唯一可交互窗口，alpha=1、不带 NOT_TOUCHABLE。
+ *    窗口的 x/y/width/height **严格等于 ClickGuiView 当前绘制的矩形**：
+ *      - 大窗：MATCH_PARENT 全屏；
+ *      - 小窗：等于小窗矩形（动画期间逐帧跟随插值矩形）。
+ *    窗口边界外没有任何可交互悬浮窗，系统直接把那里的点击交给下层应用。
+ *    窗口根里放一个"当前屏幕尺寸"的画布 canvasHost 并反向平移，让 ClickGuiView
+ *    仍按原来的全屏坐标系绘制（小窗矩形、拖动条、缩放握把不用改），系统负责
+ *    把窗口内触摸坐标换算到子 View 坐标系，不做任何手动事件转发。
+ *    每次矩形变化，窗口参数与画布平移在同一个主线程帧里一起生效，避免错位漂移。
  *
- * 窗口挂载状态一律用显式布尔标志记录，跟原版 LiquidPE 的 buttonAttached / clickGuiAttached、
- * Sapphire 的 windowsAttached 一致。不能用 isAttachedToWindow() 在 addView 后立刻判断：
- * attach 回调是异步的，刚加完常返回 false，会把 UI 装错地方、点球开不了面板。
+ * 2) HUD 窗口 hudContainer：纯装饰、不参与交互。FLAG_NOT_TOUCHABLE +
+ *    窗口级 alpha 不超过系统允许的最大遮挡不透明度，让 Android 12+ 放行穿透。
+ *    它永远不是交互窗口，也不承担点击放行逻辑。
  *
+ * 窗口挂载状态一律用显式布尔标志，跟原版 LiquidPE / Sapphire 一致；不用
+ * isAttachedToWindow()（addView 后异步回调，立刻查常为 false）。
  * 全程不使用 @hide API、反射、动态代理或 dispatchTouchEvent 吞事件。
  */
 public final class OverlayWindow {
@@ -46,23 +46,20 @@ public final class OverlayWindow {
 
     private static WindowManager wm;
     private static WindowManager.LayoutParams lp;
-    private static FrameLayout windowRoot;         // 实际挂到 WindowManager 的窗口根
-    private static FrameLayout host;               // 全屏尺寸画布，PreviewEntry 把 UI 装这里
+    private static FrameLayout panelRoot;         // 实际挂到 WindowManager 的窗口根（可交互）
+    private static FrameLayout canvasHost;        // 当前屏幕尺寸画布，PreviewEntry 把 UI 装这里
     private static int screenW = 0, screenH = 0;
     private static WindowManager.LayoutParams hudLp;
-    private static FrameLayout hudContainer;       // HUD 窗口（常驻）
-    private static final RectF miniRect = new RectF();
+    private static FrameLayout hudContainer;      // HUD 装饰窗口（常驻、不可交互）
+    private static final RectF drawRect = new RectF();
     private static boolean panelAdded = false;
     private static boolean hudAdded = false;
-    private static boolean boundsUpdatePending = false;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Runnable DETACH = () -> detachPanel();
-    private static final Runnable APPLY_BOUNDS = () -> {
-        boundsUpdatePending = false;
-        applyWindowBoundsNow();
-    };
+    /** 窗口参数与画布平移必须同帧生效；覆盖式 post，取最后一次状态。 */
+    private static final Runnable APPLY_BOUNDS = OverlayWindow::applyBoundsNow;
 
-    /** 由 PreviewEntry 注册：点球时确保面板 UI 已落在 host 里（权限后补装也能自愈）。 */
+    /** 由 PreviewEntry 注册：点球时确保面板 UI 已落在 canvasHost 里（权限后补装也能自愈）。 */
     public static Runnable preparePanelUi;
 
     private OverlayWindow() {}
@@ -80,10 +77,8 @@ public final class OverlayWindow {
                 wm = shared != null ? shared
                         : (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
             }
-            android.util.DisplayMetrics dm = app.getResources().getDisplayMetrics();
-            screenW = Math.max(1, dm.widthPixels);
-            screenH = Math.max(1, dm.heightPixels);
-            if (windowRoot == null) {
+            refreshScreenSize(app);
+            if (panelRoot == null) {
                 lp = new WindowManager.LayoutParams(
                         WindowManager.LayoutParams.MATCH_PARENT,
                         WindowManager.LayoutParams.MATCH_PARENT,
@@ -98,22 +93,49 @@ public final class OverlayWindow {
                     lp.layoutInDisplayCutoutMode =
                             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
                 }
-                windowRoot = new FrameLayout(app);
-                host = new FrameLayout(app);
-                // 固定全屏尺寸：小窗窗口只裁剪显示其中一块，坐标系不变
-                windowRoot.addView(host, new FrameLayout.LayoutParams(screenW, screenH));
+                panelRoot = new FrameLayout(app);
+                canvasHost = new FrameLayout(app);
+                panelRoot.addView(canvasHost,
+                        new FrameLayout.LayoutParams(screenW, screenH));
+            } else {
+                syncCanvasSize();
             }
-            // 小窗矩形回调：绘制帧内推送，只注册一次
-            ClickGuiView.onMiniRectChanged = r -> updateMiniRect(r);
+            // 面板矩形回调：绘制帧内推送，只注册一次
+            ClickGuiView.onMiniRectChanged = r -> updateDrawRect(r);
             attachHud(app);
-            // 返回"机制就绪"，不用 addView 后的异步 attach 状态当判据
-            return windowRoot != null && host != null && wm != null;
+            return panelRoot != null && canvasHost != null && wm != null;
         } catch (Throwable t) {
             return false;
         }
     }
 
-    /** HUD 窗口常驻：FLAG_NOT_TOUCHABLE 让触摸交给下层，窗口级 alpha 保证系统放行穿透。 */
+    /** 旋转/尺寸变化后刷新画布尺寸，保证大窗恢复时按当前屏幕比例自适应（不再残留 16:9）。 */
+    private static void refreshScreenSize(Context app) {
+        try {
+            android.util.DisplayMetrics dm = app.getResources().getDisplayMetrics();
+            screenW = Math.max(1, dm.widthPixels);
+            screenH = Math.max(1, dm.heightPixels);
+        } catch (Throwable ignored) {
+            if (screenW <= 0) screenW = 1;
+            if (screenH <= 0) screenH = 1;
+        }
+    }
+
+    /** canvasHost 固定为当前屏幕尺寸：窗口裁剪只影响可见区域，不改变绘制坐标系。 */
+    private static void syncCanvasSize() {
+        if (canvasHost == null) return;
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) canvasHost.getLayoutParams();
+        if (p == null) {
+            p = new FrameLayout.LayoutParams(screenW, screenH);
+            canvasHost.setLayoutParams(p);
+        } else if (p.width != screenW || p.height != screenH) {
+            p.width = screenW;
+            p.height = screenH;
+            canvasHost.setLayoutParams(p);   // 触发一次重新测量
+        }
+    }
+
+    /** HUD 装饰窗口：FLAG_NOT_TOUCHABLE 让触摸交给下层，窗口级 alpha 保证系统放行穿透。 */
     private static void attachHud(Context app) {
         if (hudAdded) return;
         if (hudContainer == null) {
@@ -127,7 +149,6 @@ public final class OverlayWindow {
                             | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                     PixelFormat.TRANSLUCENT);
             hudLp.gravity = Gravity.TOP | Gravity.START;
-            // 不设 FLAG_DIM_BEHIND：暗化层会额外遮挡并导致穿透被系统丢弃。
             hudLp.alpha = maxObscuringAlpha(app);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 hudLp.layoutInDisplayCutoutMode =
@@ -138,16 +159,14 @@ public final class OverlayWindow {
         try {
             wm.addView(hudContainer, hudLp);
             hudAdded = true;
-            // 全屏 HUD 窗口后加会压在系统悬浮球上面，重新 addView 一次把 E 球提到最上层
-            //（与原版 LiquidPE 的 bringButtonToFront 一致）。放到下一帧，避免打断本次触摸序列。
+            // 全屏 HUD 窗口后加会压在系统悬浮球上面，重新 addView 一次把 E 球提到最上层。
             MAIN.post(OverlayBall::bringToFront);
         } catch (Throwable ignored) {
-            // 权限状态尚未同步时保留对象，下次重检直接重挂
-            hudAdded = false;
+            hudAdded = false;   // 权限状态尚未同步时保留对象，下次重检直接重挂
         }
     }
 
-    /** Android 12+ 系统允许的最大遮挡不透明度（纯显示窗口口径）。 */
+    /** Android 12+ 系统允许的最大遮挡不透明度（仅用于纯装饰 HUD 窗口）。 */
     private static float maxObscuringAlpha(Context ctx) {
         if (ctx == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 1f;
         try {
@@ -174,16 +193,16 @@ public final class OverlayWindow {
     }
 
     /** 面板窗口当前是否挂载（即 GUI 是否处于打开态）。 */
-    public static synchronized boolean isInstalled() { return panelAdded && windowRoot != null; }
+    public static synchronized boolean isInstalled() { return panelAdded && panelRoot != null; }
 
-    /** 供 PreviewEntry 装配面板 UI（ClickGUI / Solstice / 输入框）；返回全屏尺寸画布。 */
-    public static synchronized FrameLayout container() { return host; }
+    /** 供 PreviewEntry 装配面板 UI；返回当前屏幕尺寸画布。 */
+    public static synchronized FrameLayout container() { return canvasHost; }
 
-    /** host 内 GUI 是否处于打开态（isVisible 为准，不用 GONE 判断，避免漏掉关闭动画窗口期）。 */
+    /** 画布内 GUI 是否处于打开态（isVisible 为准，不用 GONE 判断，避免漏掉关闭动画窗口期）。 */
     private static boolean guiVisible() {
-        if (host == null) return false;
-        for (int i = 0; i < host.getChildCount(); i++) {
-            View v = host.getChildAt(i);
+        if (canvasHost == null) return false;
+        for (int i = 0; i < canvasHost.getChildCount(); i++) {
+            View v = canvasHost.getChildAt(i);
             if (v instanceof ClickGuiView && ((ClickGuiView) v).isVisible) return true;
             if (v instanceof SolsticeGuiView && ((SolsticeGuiView) v).isVisible) return true;
         }
@@ -191,76 +210,80 @@ public final class OverlayWindow {
     }
 
     /**
-     * 小窗矩形由 ClickGuiView 绘制帧推送。小窗就按这个矩形把面板窗口改成正常局部窗口：
-     * 窗口位置 = rect.left/top，窗口大小 = rect 宽高，host 反向平移，使画布坐标系不变。
-     * 拖动时 rect 与窗口同步移动，两者抵消，内容跟手且不漂移。
+     * ClickGuiView 绘制帧推送当前面板矩形。小窗时窗口就按这个矩形建成正常局部悬浮窗；
+     * null 表示回到大窗，窗口恢复 MATCH_PARENT。旋转后画布尺寸在这里同步刷新。
      */
-    private static synchronized void updateMiniRect(RectF r) {
-        if (r == null || r.isEmpty()) miniRect.setEmpty();
-        else miniRect.set(r);
-        applyWindowBounds();
+    private static synchronized void updateDrawRect(RectF r) {
+        // 画布尺寸绝不在小窗状态里刷新：ClickGuiView 的所有布局都由 canvasHost 的固定
+        // 尺寸推导，一旦这里随 metrics 变化，就形成「窗口尺寸→画布尺寸→绘制矩形→窗口尺寸」
+        // 的反馈回路，表现为滑动乱飘、回大窗后比例变成横屏 16:9。
+        if (r == null || r.isEmpty()) drawRect.setEmpty();
+        else drawRect.set(r);
+        scheduleApplyBounds();
     }
 
-    /**
-     * 按当前小窗矩形设置面板窗口的位置/尺寸与 host 平移；非小窗恢复全屏。
-     * 窗口参数不在触摸分发或绘制帧里同步改（那会造成坐标漂移），合并到下一帧执行。
-     */
-    private static synchronized void applyWindowBounds() {
-        if (windowRoot == null || host == null || lp == null || wm == null) return;
-        boolean mini = ClickGuiView.isMiniMode() && !miniRect.isEmpty();
+    /** 仅在大窗打开时按当前屏幕刷新画布尺寸，保证旋屏自适应；小窗态一律不动。 */
+    private static synchronized void refreshCanvasForFullscreen() {
+        if (ClickGuiView.isMiniMode()) return;
+        Context app = OverlayBall.appContext();
+        if (app == null) return;
+        refreshScreenSize(app);
+        syncCanvasSize();
+    }
+
+    /** 覆盖式 post：窗口参数与画布平移在同一帧一起改，避免一前一后造成漂移。 */
+    private static void scheduleApplyBounds() {
+        MAIN.removeCallbacks(APPLY_BOUNDS);
+        MAIN.post(APPLY_BOUNDS);
+    }
+
+    /** 把 drawRect 同时写入窗口 lp 与画布平移；只用局部/全屏两种正常窗口形态。 */
+    private static synchronized void applyBoundsNow() {
+        if (panelRoot == null || canvasHost == null || lp == null || wm == null) return;
+        boolean mini = ClickGuiView.isMiniMode() && !drawRect.isEmpty();
         if (mini) {
-            lp.x = Math.round(miniRect.left);
-            lp.y = Math.round(miniRect.top);
-            lp.width = Math.max(1, Math.round(miniRect.width()));
-            lp.height = Math.max(1, Math.round(miniRect.height()));
-            // host 平移是 View 属性，立即生效；窗口位置跟着 lp 在下一帧生效，二者同步
-            host.setTranslationX(-miniRect.left);
-            host.setTranslationY(-miniRect.top);
+            lp.x = Math.round(drawRect.left);
+            lp.y = Math.round(drawRect.top);
+            lp.width = Math.max(1, Math.round(drawRect.width()));
+            lp.height = Math.max(1, Math.round(drawRect.height()));
+            canvasHost.setTranslationX(-drawRect.left);
+            canvasHost.setTranslationY(-drawRect.top);
         } else {
             lp.x = 0;
             lp.y = 0;
             lp.width = WindowManager.LayoutParams.MATCH_PARENT;
             lp.height = WindowManager.LayoutParams.MATCH_PARENT;
-            host.setTranslationX(0f);
-            host.setTranslationY(0f);
+            canvasHost.setTranslationX(0f);
+            canvasHost.setTranslationY(0f);
         }
-        if (!panelAdded || boundsUpdatePending) return;
-        boundsUpdatePending = true;
-        MAIN.post(APPLY_BOUNDS);
-    }
-
-    private static synchronized void applyWindowBoundsNow() {
-        if (panelAdded && wm != null && windowRoot != null && lp != null) {
-            try { wm.updateViewLayout(windowRoot, lp); } catch (Throwable ignored) {}
+        // 面板窗口永远是可交互的正常窗口：不带 NOT_TOUCHABLE，不做 alpha 穿透
+        lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        lp.alpha = 1f;
+        if (panelAdded) {
+            try { wm.updateViewLayout(panelRoot, lp); } catch (Throwable ignored) {}
         }
     }
 
     /**
-     * E 球显隐与面板窗口（悬浮窗）状态绑定：
-     *   - 面板窗口挂载期间（含小窗模式、关闭动画窗口期）→ 球隐藏；
-     *   - 面板窗口真正摘除后 → 球恢复。
-     * 只认 panelAdded 这个显式标志，不受 isMini / ballVisibleState 在小窗关闭后残留的影响；
-     * 触发模式非 0（音量键 / 灵动岛长按）时按原有语义继续藏球。
+     * E 球显隐与面板窗口状态绑定：窗口挂载期间（含小窗、关闭动画窗口期）隐藏，
+     * 窗口真正摘除后恢复；触发模式非 0 时按原有语义继续藏球。
      */
     public static synchronized void syncBallVisibility() {
         try {
-            boolean hide = panelAdded || ClickGuiView.triggerMode != 0;
-            OverlayBall.setHidden(hide);
+            OverlayBall.setHidden(panelAdded || ClickGuiView.triggerMode != 0);
         } catch (Throwable ignored) {}
     }
 
     /** 关闭动画结束后真正摘除面板窗口；若中途又被打开则跳过。 */
     private static synchronized void detachPanel() {
-        if (windowRoot == null || lp == null || wm == null) return;
+        if (panelRoot == null || lp == null || wm == null) return;
         if (guiVisible()) { syncState(); return; }
         MAIN.removeCallbacks(APPLY_BOUNDS);
-        boundsUpdatePending = false;
         if (panelAdded) {
-            try { wm.removeViewImmediate(windowRoot); } catch (Throwable ignored) {}
+            try { wm.removeViewImmediate(panelRoot); } catch (Throwable ignored) {}
         }
         panelAdded = false;
-        miniRect.setEmpty();
-        // 复位，下次打开从大窗开始
+        drawRect.setEmpty();
         lp.x = 0; lp.y = 0;
         lp.width = WindowManager.LayoutParams.MATCH_PARENT;
         lp.height = WindowManager.LayoutParams.MATCH_PARENT;
@@ -268,20 +291,20 @@ public final class OverlayWindow {
         lp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
         lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        if (host != null) { host.setTranslationX(0f); host.setTranslationY(0f); }
-        // 悬浮窗真正关闭，恢复 E 球
+        if (canvasHost != null) {
+            canvasHost.setTranslationX(0f);
+            canvasHost.setTranslationY(0f);
+        }
         syncBallVisibility();
     }
 
     /** 打开 → 挂载可交互面板窗口；关闭 → 动画结束后移除窗口，下层触摸恢复。 */
     public static synchronized void syncState() {
-        if (windowRoot == null || lp == null || wm == null) return;
+        if (panelRoot == null || lp == null || wm == null) return;
         boolean open = guiVisible();
         MAIN.removeCallbacks(DETACH);
-        MAIN.removeCallbacks(APPLY_BOUNDS);
-        boundsUpdatePending = false;
+        if (open) refreshCanvasForFullscreen();
         if (open) {
-            // 面板窗口始终是可交互的正常窗口：不带 NOT_TOUCHABLE，也不做 alpha 穿透
             int flags = lp.flags & ~(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                     | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                     | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
@@ -289,41 +312,38 @@ public final class OverlayWindow {
                 try {
                     lp.flags = flags;
                     lp.alpha = 1f;
-                    wm.addView(windowRoot, lp);
+                    wm.addView(panelRoot, lp);
                     panelAdded = true;
                     MAIN.post(OverlayBall::bringToFront);
                 } catch (Throwable ignored) {}
             } else if (lp.flags != flags) {
                 lp.flags = flags;
-                try { wm.updateViewLayout(windowRoot, lp); } catch (Throwable ignored) {}
+                try { wm.updateViewLayout(panelRoot, lp); } catch (Throwable ignored) {}
             }
-            windowRoot.invalidate();
+            panelRoot.invalidate();
         } else if (panelAdded) {
             MAIN.postDelayed(DETACH, CLOSE_ANIM_MS + 20);
         } else {
             lp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                     | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
         }
-        // 打开态隐藏球，关闭动画窗口期保持隐藏，摘除后由 detachPanel 恢复
         syncBallVisibility();
-        applyWindowBounds();
+        scheduleApplyBounds();
     }
 
     /** 点球直接打开面板：不拉起任何 Activity，不跳转。 */
     public static synchronized boolean showPanel(Context ctx) {
         if (!install(ctx)) return false;
-        // 权限后补装 / 首次装配落到 Activity 的情况，点击时先把面板 UI 搬到 host
         if (preparePanelUi != null) {
             try { preparePanelUi.run(); } catch (Throwable ignored) {}
         }
         ClickGuiView g = ClickGuiView.instance;
-        if (g == null || host == null) return false;
-        if (g.getParent() != host) {
-            // 兜底：即使 PreviewEntry 未注册回调，也把面板 View 迁进画布
+        if (g == null || canvasHost == null) return false;
+        if (g.getParent() != canvasHost) {
             try {
                 if (g.getParent() instanceof android.view.ViewGroup)
                     ((android.view.ViewGroup) g.getParent()).removeView(g);
-                host.addView(g, new FrameLayout.LayoutParams(-1, -1));
+                canvasHost.addView(g, new FrameLayout.LayoutParams(-1, -1));
             } catch (Throwable ignored) {
                 return false;
             }
@@ -334,7 +354,7 @@ public final class OverlayWindow {
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
                 lp.alpha = 1f;
-                wm.addView(windowRoot, lp);
+                wm.addView(panelRoot, lp);
                 panelAdded = true;
                 MAIN.post(OverlayBall::bringToFront);
             }
@@ -346,6 +366,6 @@ public final class OverlayWindow {
         }
     }
 
-    /** 兼容旧联动钩子：小窗窗口边界由 applyWindowBounds 处理。 */
+    /** 兼容旧联动钩子：触摸放行由窗口边界本身决定。 */
     public static void updateTouchableRegion(RectF r) { /* no-op by design */ }
 }
