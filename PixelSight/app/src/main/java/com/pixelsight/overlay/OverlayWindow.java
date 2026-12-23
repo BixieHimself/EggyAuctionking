@@ -167,6 +167,20 @@ public final class OverlayWindow {
         return false;
     }
 
+    /**
+     * E 球显隐与面板窗口（悬浮窗）状态绑定：
+     *   - 面板窗口挂载期间（含小窗模式、关闭动画窗口期）→ 球隐藏；
+     *   - 面板窗口真正摘除后 → 球恢复。
+     * 只认 panelAdded 这个显式标志，不受 isMini / ballVisibleState 在小窗关闭后残留的影响；
+     * 触发模式非 0（音量键 / 灵动岛长按）时按原有语义继续藏球。
+     */
+    public static synchronized void syncBallVisibility() {
+        try {
+            boolean hide = panelAdded || ClickGuiView.triggerMode != 0;
+            OverlayBall.setHidden(hide);
+        } catch (Throwable ignored) {}
+    }
+
     /** 关闭动画结束后真正摘除面板窗口；若中途又被打开则跳过。 */
     private static synchronized void detachPanel() {
         if (container == null || lp == null || wm == null) return;
@@ -177,6 +191,8 @@ public final class OverlayWindow {
         panelAdded = false;
         lp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+        // 悬浮窗真正关闭，恢复 E 球
+        syncBallVisibility();
     }
 
     /** 打开 → 挂载可交互面板窗口；关闭 → 动画结束后移除窗口，下层触摸恢复。 */
@@ -205,6 +221,8 @@ public final class OverlayWindow {
             lp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                     | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
         }
+        // 打开态隐藏球，关闭动画窗口期保持隐藏，摘除后由 detachPanel 恢复
+        syncBallVisibility();
     }
 
     /** 点球直接打开面板：不拉起任何 Activity，不跳转。 */

@@ -179,6 +179,9 @@ public class PreviewEntry implements UiPlugin {
         }
         overlayBall = sysBall;
         if (syncOverlayBall != null) syncOverlayBall.run();
+        // 权限重检里 OverlayBall.install 可能把"面板打开期间本应隐藏"的球挂回来，
+        // 按面板窗口状态再压一次，保证小窗/面板开着时 E 球不冒出来。
+        com.pixelsight.overlay.OverlayWindow.syncBallVisibility();
     }
 
     /** 授权后把 HUD 搬到常驻系统窗口；撤销后搬回 Activity 内，不让 HUD 消失。 */
@@ -270,9 +273,8 @@ public class PreviewEntry implements UiPlugin {
             arrayListView.invalidate(); notifView.invalidate(); islandView.invalidate();
         };
 
-        // 原版（LiquidPE / Sapphire / Fabric）做法：系统悬浮球常驻，不因 GUI 打开或触发模式
-        // 被 setHidden 摘掉；面板窗口挂载后由 OverlayWindow 调 bringToFront 把球提到最上层。
-        // 这里只负责同步面板窗口状态，保证 E 球随时都能点开主面板。
+        // 球显隐统一由 OverlayWindow.syncBallVisibility 按面板窗口状态决定：
+        // 面板/小窗开着就隐藏 E 球，窗口真正关闭后才恢复。
         syncOverlayBall = () -> {
             try {
                 com.pixelsight.overlay.OverlayWindow.syncState();
@@ -280,7 +282,7 @@ public class PreviewEntry implements UiPlugin {
         };
         ClickGuiView.onGuiVisibilityChanged = syncOverlayBall;
         ClickGuiView.onBallVisibleChanged = syncOverlayBall;
-        syncOverlayBall.run();   // 初始对齐面板窗口状态，球保持常驻
+        syncOverlayBall.run();   // 初始对齐面板窗口与球显隐状态
 
         EditText aiInput = new EditText(host);
         // 跟随当前主题的半透明输入框背景（浅色/深色与强调色都联动）

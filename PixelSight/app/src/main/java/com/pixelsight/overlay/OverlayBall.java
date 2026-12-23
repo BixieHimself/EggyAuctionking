@@ -77,14 +77,17 @@ public final class OverlayBall {
             return true;
         } catch (Throwable t) {
             // addView 失败（多为权限状态尚未同步）时保留已建对象，下次重检直接重挂
-            shown = ball != null && ball.isAttachedToWindow();
-            return shown;
+            shown = false;
+            return false;
         }
     }
 
-    /** 球窗口是否真的挂在 WindowManager 上（权限被撤销时系统会自动摘除）。 */
+    /**
+     * 球窗口是否挂在 WindowManager 上。用显式标志，跟原版 LiquidPE 的 buttonAttached 一致：
+     * addView 后 isAttachedToWindow() 是异步回调，立刻查常为 false，会让隐藏/提层判断失真。
+     */
     public static synchronized boolean isInstalled() {
-        return ball != null && shown && ball.isAttachedToWindow();
+        return ball != null && shown;
     }
 
     /**
@@ -115,7 +118,7 @@ public final class OverlayBall {
             wm.addView(ball, lp);
             shown = true;
         } catch (Throwable ignored) {
-            shown = ball != null && ball.isAttachedToWindow();
+            shown = false;
         }
     }
 
