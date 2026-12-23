@@ -28,7 +28,8 @@ import com.pixelsight.gui.ClickGuiView;
  *   - 拖动移动的是窗口本身（updateViewLayout），不像应用内球 setX/setY 会被窗口裁剪；
  *   - 点球直接打开 OverlayWindow 容器里的面板（绝不拉起 Activity）；
  *   - 位置记忆到 SharedPreferences，下次安装窗口时还原；
- *   - 面板打开 / 触发模式藏球 / 小窗收球时由 PreviewEntry 调 setHidden 移除窗口。
+ *   - 球常驻不摘：GUI 打开时由面板窗口挂载后 bringToFront 提到最上层（原版 LiquidPE 做法）；
+ *     仅在悬浮窗权限被撤销 / 服务销毁时移除。
  *
  * 窗口只有 160x160（FLAG_NOT_TOUCH_MODAL 让球外触摸直接落到下层），不使用全屏透明
  * 容器，也不需要任何 @hide API / 反射来"放行"触摸。点球直接在系统层开面板，不跳转。
@@ -86,6 +87,38 @@ public final class OverlayBall {
         return ball != null && shown && ball.isAttachedToWindow();
     }
 
+    /**
+     * 系统悬浮球机制是否可用：权限在、对象已就绪。
+     * 与 isInstalled 的区别：球可能暂时被 removeView 再 addView（提层瞬间），
+     * 但机制仍在，此时不能把应用内球放出来，否则两个球同时出现。
+     */
+    public static synchronized boolean isAvailable() {
+        try {
+            return ball != null && app != null && wm != null && lp != null
+                    && Settings.canDrawOverlays(app);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * 把球窗口提到同类型窗口最上层。HUD 常驻窗口后创建会压在球上面，
+     * 参照原版 LiquidPE 的 bringButtonToFront 做法重新 addView 一次。
+     * 仅在球当前处于显示态时执行，GUI 打开（球已隐藏）时不动。
+     */
+    public static synchronized void bringToFront() {
+        try {
+            if (!isInstalled()) return;
+            wm.removeView(ball);
+            shown = false;
+            // 不重置位置：沿用当前 lp.x/lp.y，与原版 LiquidPE 的 bringButtonToFront 一致
+            wm.addView(ball, lp);
+            shown = true;
+        } catch (Throwable ignored) {
+            shown = ball != null && ball.isAttachedToWindow();
+        }
+    }
+
     static int overlayType() {
         // min-api 26 走 TYPE_APPLICATION_OVERLAY；老系统兜底 TYPE_PHONE（仅编译期保留）。
         return Build.VERSION.SDK_INT >= 26
@@ -102,15 +135,16 @@ public final class OverlayBall {
         try {
             if (wm == null || ball == null) return;
             boolean isShown = isInstalled();   // 权限撤销后系统会自行摘除，这里能自愈
-            if (hide != isShown) return;   // 目标状态已达成，无需操作
-            if (hide) {
-                wm.removeView(ball);
-                shown = false;
-            } else {
-                if (app == null || !Settings.canDrawOverlays(app)) return;
-                restorePos(lp);
-                wm.addView(ball, lp);
-                shown = true;
+            if (hide == isShown) {             // 需要隐藏且当前显示 / 需要显示且当前未挂
+                if (hide) {
+                    wm.removeView(ball);
+                    shown = false;
+                } else {
+                    if (app == null || !Settings.canDrawOverlays(app)) return;
+                    restorePos(lp);
+                    wm.addView(ball, lp);
+                    shown = true;
+                }
             }
         } catch (Throwable ignored) {}
     }

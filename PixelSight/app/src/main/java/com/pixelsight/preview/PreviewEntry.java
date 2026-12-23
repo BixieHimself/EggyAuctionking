@@ -150,22 +150,24 @@ public class PreviewEntry implements UiPlugin {
         }, PERMISSION_RETRY[attempt]);
     }
 
-    /** 系统悬浮球可用 → 应用内球下岗；不可用（含权限撤销）→ 应用内球顶上。 */
+    /** 系统悬浮球可用 → 应用内球下岗；不可用（含权限撤销/挂窗失败）→ 应用内球顶上。 */
     private void applyOverlayBallUi() {
-        // 用权限本身判断，而不是球是否暂时被 setHidden 隐藏（GUI 打开时会藏球）。
         boolean has = hostActivity != null && com.pixelsight.ai.AiPermissions.hasOverlay(hostActivity);
         if (has) com.pixelsight.overlay.OverlayWindow.install(hostActivity);
         else com.pixelsight.overlay.OverlayWindow.releaseHud();
         migrateHudViews();
+        // 关键：用"系统球机制是否真的可用"判断，而不是裸看权限。
+        // 权限有但球窗口挂不上时，必须保留应用内球，不能出现两个球都没有的情况。
+        boolean sysBall = com.pixelsight.overlay.OverlayBall.isAvailable();
         if (floatingButton == null) return;
-        if (has) {
+        if (sysBall) {
             floatingButton.setVisibility(View.GONE);
             ClickGuiView.floatingBall = null;   // 防 setBallVisible 把旧球拉回来
         } else {
             floatingButton.setVisibility(View.VISIBLE);
             ClickGuiView.registerFloatingBall(floatingButton);
         }
-        overlayBall = has;
+        overlayBall = sysBall;
         if (syncOverlayBall != null) syncOverlayBall.run();
     }
 
@@ -237,18 +239,17 @@ public class PreviewEntry implements UiPlugin {
             arrayListView.invalidate(); notifView.invalidate(); islandView.invalidate();
         };
 
-        // 悬浮球可见性统一同步：面板打开 / 触发模式要求藏球 / 小窗收球，任一变化都作用到系统悬浮球。
-        // 每次查真实挂载状态，权限后补装或撤销后回退都能立刻生效。
+        // 原版（LiquidPE / Sapphire / Fabric）做法：系统悬浮球常驻，不因 GUI 打开或触发模式
+        // 被 setHidden 摘掉；面板窗口挂载后由 OverlayWindow 调 bringToFront 把球提到最上层。
+        // 这里只负责同步面板窗口状态，保证 E 球随时都能点开主面板。
         syncOverlayBall = () -> {
             try {
-                boolean hide = ClickGuiView.isGuiVisible() || ClickGuiView.triggerMode != 0 || !ClickGuiView.ballVisibleState;
-                com.pixelsight.overlay.OverlayBall.setHidden(hide);
                 com.pixelsight.overlay.OverlayWindow.syncState();
             } catch (Throwable ignored) {}
         };
         ClickGuiView.onGuiVisibilityChanged = syncOverlayBall;
         ClickGuiView.onBallVisibleChanged = syncOverlayBall;
-        syncOverlayBall.run();   // 初始对齐（面板未开 → 球显示）
+        syncOverlayBall.run();   // 初始对齐面板窗口状态，球保持常驻
 
         EditText aiInput = new EditText(host);
         // 跟随当前主题的半透明输入框背景（浅色/深色与强调色都联动）
@@ -376,7 +377,7 @@ public class PreviewEntry implements UiPlugin {
                 floatingButton.setVisibility(View.VISIBLE);
                 floatingButton.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(300).start();
             }
-            if (syncOverlayBall != null) syncOverlayBall.run();   // 触发模式藏/显球同步到系统悬浮球
+            if (syncOverlayBall != null) syncOverlayBall.run();   // 同步面板窗口状态
         };
 
         ClickGuiView.onGuiModeSwitched = () -> {

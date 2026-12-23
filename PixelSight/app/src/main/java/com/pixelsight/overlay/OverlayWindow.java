@@ -107,6 +107,9 @@ public final class OverlayWindow {
         }
         try {
             wm.addView(hudContainer, hudLp);
+            // 全屏 HUD 窗口后加会压在系统悬浮球上面，重新 addView 一次把 E 球提到最上层
+            //（与原版 LiquidPE 的 bringButtonToFront 一致），否则 E 球会被盖住看不见。
+            OverlayBall.bringToFront();
         } catch (Throwable ignored) {
             // 权限状态尚未同步时保留对象，下次重检直接重挂
         }
@@ -181,6 +184,7 @@ public final class OverlayWindow {
                 try {
                     lp.flags = flags;
                     wm.addView(container, lp);
+                    OverlayBall.bringToFront();
                 } catch (Throwable ignored) {}
             } else if (lp.flags != flags) {
                 lp.flags = flags;
@@ -205,6 +209,7 @@ public final class OverlayWindow {
                 lp.flags &= ~(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
                 wm.addView(container, lp);
+                OverlayBall.bringToFront();
             }
             if (!g.isVisible) g.openGui(0, 0);
             syncState();
