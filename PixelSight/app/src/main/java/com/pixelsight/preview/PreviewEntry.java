@@ -266,6 +266,9 @@ public class PreviewEntry implements UiPlugin {
         btnParams.leftMargin = 80; btnParams.topMargin = 80;
         floatingButton.setElevation(30f);
         ui.addView(floatingButton, btnParams);
+        // 应用内球也要随权限状态迁移：以前它留在 overlay 画布里，权限撤销后
+        // 面板窗口被摘除，应用内球随之不可见，出现"两个球都没有"。
+        panelViews.add(floatingButton);
 
         applyOverlayBallUi();
 
@@ -408,7 +411,8 @@ public class PreviewEntry implements UiPlugin {
         ClickGuiView.onTriggerChanged = () -> {
             if (ClickGuiView.triggerMode != 0) {
                 floatingButton.animate().scaleX(0f).scaleY(0f).alpha(0f).setDuration(300).withEndAction(() -> floatingButton.setVisibility(View.GONE)).start();
-            } else {
+            } else if (!overlayBall) {
+                // 系统球可用时应用内球必须继续下岗，否则面板窗口里会冒出第二个球
                 floatingButton.setVisibility(View.VISIBLE);
                 floatingButton.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(300).start();
             }

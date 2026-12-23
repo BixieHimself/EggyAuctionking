@@ -22,8 +22,7 @@ import com.pixelsight.gui.SolsticeGuiView;
  * 1) 面板窗口 panelRoot：唯一可交互窗口，alpha=1、不带 NOT_TOUCHABLE。
  *    窗口的 x/y/width/height **严格等于 ClickGuiView 当前绘制的矩形**：
  *      - 大窗：MATCH_PARENT 全屏；
- *      - 小窗：等于小窗矩形（动画期间逐帧跟随插值矩形）。
- *    窗口边界外没有任何可交互悬浮窗，系统直接把那里的点击交给下层应用。
+ *      - 小窗：等于小窗矩形，并保留 NOT_TOUCH_MODAL，窗口外的点击交给下层应用。
  *    窗口根里放一个"当前屏幕尺寸"的画布 canvasHost 并反向平移，让 ClickGuiView
  *    仍按原来的全屏坐标系绘制（小窗矩形、拖动条、缩放握把不用改），系统负责
  *    把窗口内触摸坐标换算到子 View 坐标系，不做任何手动事件转发。
@@ -97,7 +96,9 @@ public final class OverlayWindow {
                 canvasHost = new FrameLayout(app);
                 panelRoot.addView(canvasHost,
                         new FrameLayout.LayoutParams(screenW, screenH));
-            } else {
+            } else if (!ClickGuiView.isMiniMode()) {
+                // 小窗态画布尺寸恒定，install 每次权限重检也会走到这里，不能刷新，
+                // 否则重新形成「窗口尺寸→画布尺寸→绘制矩形→窗口尺寸」的反馈回路
                 syncCanvasSize();
             }
             // 面板矩形回调：绘制帧内推送，只注册一次
@@ -111,6 +112,24 @@ public final class OverlayWindow {
 
     /** 旋转/尺寸变化后刷新画布尺寸，保证大窗恢复时按当前屏幕比例自适应（不再残留 16:9）。 */
     private static void refreshScreenSize(Context app) {
+        // app Context 的 resources.displayMetrics 不随 Activity 配置/旋转更新，且 Activity 被
+        // 强制 landscape，曾导致从桌面竖屏回大窗时画布被刷成横屏 16:9。用 WindowManager 的
+        // 真实窗口度量（跟随当前旋转），拿不到再退回 app metrics。
+        try {
+            if (wm != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    android.graphics.Rect b = wm.getMaximumWindowMetrics().getBounds();
+                    screenW = Math.max(1, b.width());
+                    screenH = Math.max(1, b.height());
+                    return;
+                }
+                android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+                wm.getDefaultDisplay().getRealMetrics(dm);
+                screenW = Math.max(1, dm.widthPixels);
+                screenH = Math.max(1, dm.heightPixels);
+                return;
+            }
+        } catch (Throwable ignored) {}
         try {
             android.util.DisplayMetrics dm = app.getResources().getDisplayMetrics();
             screenW = Math.max(1, dm.widthPixels);
@@ -183,13 +202,41 @@ public final class OverlayWindow {
     /** 供 PreviewEntry 装配 HUD（灵动岛 / 通知 / ArrayList）。 */
     public static synchronized FrameLayout hudContainer() { return hudContainer; }
 
-    /** 权限被撤销时释放 HUD 窗口，HUD 由 PreviewEntry 搬回 Activity 内。 */
+    /** 权限被撤销时释放所有系统窗口，HUD/面板由 PreviewEntry 搬回 Activity 内。 */
     public static synchronized void releaseHud() {
         try {
             if (wm != null && hudContainer != null && hudAdded)
                 wm.removeViewImmediate(hudContainer);
         } catch (Throwable ignored) {}
         hudAdded = false;
+        releasePanel();
+    }
+
+    /**
+     * 权限撤销（或系统自行摘除 overlay 窗口）后复位显式状态。
+     * 以前只释放 HUD，panelAdded 残留 true，权限恢复后 syncState 以为窗口还挂着，
+     * 不再 addView，面板永远出不来。
+     */
+    private static synchronized void releasePanel() {
+        MAIN.removeCallbacks(DETACH);
+        MAIN.removeCallbacks(APPLY_BOUNDS);
+        if (panelAdded && wm != null && panelRoot != null) {
+            try { wm.removeViewImmediate(panelRoot); } catch (Throwable ignored) {}
+        }
+        panelAdded = false;
+        drawRect.setEmpty();
+        if (lp != null) {
+            lp.x = 0; lp.y = 0;
+            lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+            lp.height = WindowManager.LayoutParams.MATCH_PARENT;
+            lp.flags = panelFlags(false);
+            lp.alpha = 1f;
+        }
+        if (canvasHost != null) {
+            canvasHost.setTranslationX(0f);
+            canvasHost.setTranslationY(0f);
+        }
+        syncBallVisibility();
     }
 
     /** 面板窗口当前是否挂载（即 GUI 是否处于打开态）。 */
@@ -211,7 +258,7 @@ public final class OverlayWindow {
 
     /**
      * ClickGuiView 绘制帧推送当前面板矩形。小窗时窗口就按这个矩形建成正常局部悬浮窗；
-     * null 表示回到大窗，窗口恢复 MATCH_PARENT。旋转后画布尺寸在这里同步刷新。
+     * null 表示回到大窗，窗口恢复 MATCH_PARENT。画布尺寸只在大窗打开时按真实窗口度量刷新。
      */
     private static synchronized void updateDrawRect(RectF r) {
         // 画布尺寸绝不在小窗状态里刷新：ClickGuiView 的所有布局都由 canvasHost 的固定
@@ -237,29 +284,52 @@ public final class OverlayWindow {
         MAIN.post(APPLY_BOUNDS);
     }
 
+    /**
+     * 面板窗口 flags：
+     * - 小窗必须带 NOT_TOUCH_MODAL（窗口外触摸交给下层）与 NOT_FOCUSABLE；
+     *   之前打开面板时把这两个 flag 一起清掉，窗口变成 focusable+modal，
+     *   即便窗口只有小窗那么大，窗口外的触摸也会被它吃掉，正是"整屏不能点"的根因。
+     * - 大窗全屏、本就该接管触摸，去掉 NOT_FOCUSABLE 让输入法能正常弹起。
+     * 两种形态都不带 NOT_TOUCHABLE、alpha=1，不做任何透明穿透。
+     */
+    private static int panelFlags(boolean mini) {
+        int f = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+        if (mini) f |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+        return f;
+    }
+
     /** 把 drawRect 同时写入窗口 lp 与画布平移；只用局部/全屏两种正常窗口形态。 */
     private static synchronized void applyBoundsNow() {
         if (panelRoot == null || canvasHost == null || lp == null || wm == null) return;
         boolean mini = ClickGuiView.isMiniMode() && !drawRect.isEmpty();
+        int nx, ny, nw, nh;
+        float ntx, nty;
         if (mini) {
-            lp.x = Math.round(drawRect.left);
-            lp.y = Math.round(drawRect.top);
-            lp.width = Math.max(1, Math.round(drawRect.width()));
-            lp.height = Math.max(1, Math.round(drawRect.height()));
-            canvasHost.setTranslationX(-drawRect.left);
-            canvasHost.setTranslationY(-drawRect.top);
+            nx = Math.round(drawRect.left);
+            ny = Math.round(drawRect.top);
+            nw = Math.max(1, Math.round(drawRect.width()));
+            nh = Math.max(1, Math.round(drawRect.height()));
+            ntx = -drawRect.left;
+            nty = -drawRect.top;
         } else {
-            lp.x = 0;
-            lp.y = 0;
-            lp.width = WindowManager.LayoutParams.MATCH_PARENT;
-            lp.height = WindowManager.LayoutParams.MATCH_PARENT;
-            canvasHost.setTranslationX(0f);
-            canvasHost.setTranslationY(0f);
+            nx = 0;
+            ny = 0;
+            nw = WindowManager.LayoutParams.MATCH_PARENT;
+            nh = WindowManager.LayoutParams.MATCH_PARENT;
+            ntx = 0f;
+            nty = 0f;
         }
-        // 面板窗口永远是可交互的正常窗口：不带 NOT_TOUCHABLE，不做 alpha 穿透
-        lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        lp.alpha = 1f;
-        if (panelAdded) {
+        int flags = panelFlags(mini);
+        // 只有窗口参数真的变化才 updateViewLayout：拖动时逐帧全量 relayout 会打断触摸
+        // 序列、造成小窗乱飘。画布平移是 View 属性，同帧一起改，保持坐标系一致。
+        boolean changed = lp.x != nx || lp.y != ny || lp.width != nw || lp.height != nh
+                || lp.flags != flags || lp.alpha != 1f;
+        lp.x = nx; lp.y = ny; lp.width = nw; lp.height = nh;
+        lp.flags = flags; lp.alpha = 1f;
+        if (canvasHost.getTranslationX() != ntx) canvasHost.setTranslationX(ntx);
+        if (canvasHost.getTranslationY() != nty) canvasHost.setTranslationY(nty);
+        if (changed && panelAdded) {
             try { wm.updateViewLayout(panelRoot, lp); } catch (Throwable ignored) {}
         }
     }
@@ -288,9 +358,7 @@ public final class OverlayWindow {
         lp.width = WindowManager.LayoutParams.MATCH_PARENT;
         lp.height = WindowManager.LayoutParams.MATCH_PARENT;
         lp.alpha = 1f;
-        lp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
-        lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        lp.flags = panelFlags(false);
         if (canvasHost != null) {
             canvasHost.setTranslationX(0f);
             canvasHost.setTranslationY(0f);
@@ -305,9 +373,7 @@ public final class OverlayWindow {
         MAIN.removeCallbacks(DETACH);
         if (open) refreshCanvasForFullscreen();
         if (open) {
-            int flags = lp.flags & ~(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                    | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+            int flags = panelFlags(ClickGuiView.isMiniMode());
             if (!panelAdded) {
                 try {
                     lp.flags = flags;
@@ -324,8 +390,7 @@ public final class OverlayWindow {
         } else if (panelAdded) {
             MAIN.postDelayed(DETACH, CLOSE_ANIM_MS + 20);
         } else {
-            lp.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                    | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+            lp.flags = panelFlags(ClickGuiView.isMiniMode());
         }
         syncBallVisibility();
         scheduleApplyBounds();
@@ -350,9 +415,7 @@ public final class OverlayWindow {
         }
         try {
             if (!panelAdded) {
-                lp.flags &= ~(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+                lp.flags = panelFlags(ClickGuiView.isMiniMode());
                 lp.alpha = 1f;
                 wm.addView(panelRoot, lp);
                 panelAdded = true;

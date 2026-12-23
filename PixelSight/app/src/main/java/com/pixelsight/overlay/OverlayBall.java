@@ -48,7 +48,7 @@ public final class OverlayBall {
     private static WindowManager wm;
     private static WindowManager.LayoutParams lp;
     private static View ball;
-    private static boolean shown = false;
+    private static boolean shown = false;   // 仅供内部记账，真实挂挂载状态以 attached() 为准
     private static Context app;
 
     private OverlayBall() {}
@@ -83,12 +83,16 @@ public final class OverlayBall {
     }
 
     /**
-     * 球窗口是否挂在 WindowManager 上。用显式标志，跟原版 LiquidPE 的 buttonAttached 一致：
-     * addView 后 isAttachedToWindow() 是异步回调，立刻查常为 false，会让隐藏/提层判断失真。
+     * 球窗口是否真的挂在 WindowManager 上。
+     * addView/removeView 会同步设置/清除 View 的 parent，用它比显式 shown 标志可靠：
+     * 权限被撤销时系统会自行摘除 overlay 窗口，shown 仍为 true 会让 install 误判"已装好"，
+     * 权限再授权回来后球永远不重挂。
      */
-    public static synchronized boolean isInstalled() {
-        return ball != null && shown;
+    private static boolean attached() {
+        return ball != null && (ball.getParent() != null || ball.getWindowToken() != null);
     }
+
+    public static synchronized boolean isInstalled() { return attached(); }
 
     /**
      * 系统悬浮球机制是否可用：权限在、对象已就绪。
@@ -97,7 +101,7 @@ public final class OverlayBall {
      */
     public static synchronized boolean isAvailable() {
         try {
-            return ball != null && app != null && wm != null && lp != null
+            return attached() && app != null && wm != null && lp != null
                     && Settings.canDrawOverlays(app);
         } catch (Throwable t) {
             return false;
