@@ -96,39 +96,46 @@ public class PreviewEntry implements UiPlugin {
 
     /** 登录校验完成后装配真正的主面板与悬浮球。 */
     private void attachMainUi(Activity host, FrameLayout rootLayout) {
+        // 原项目（Dinosaur）式系统悬浮球：有“显示在其他应用上层”权限时，球挂独立 overlay
+        // 窗口（TYPE_APPLICATION_OVERLAY），游戏内可见、退出软件后仍在；无权限回退应用内球
+        //（预览壳没声明悬浮窗权限，永远走回退，不影响预览链路）。
+        final boolean overlayBall = com.pixelsight.overlay.OverlayBall.install(host);
+        // 有权限时整套 UI 也挂进同一个 overlay 机制的容器窗口，应用退到后台后系统层仍有面板。
+        final boolean overlayUi = overlayBall && com.pixelsight.overlay.OverlayWindow.install(host);
+        final FrameLayout ui = overlayUi ? com.pixelsight.overlay.OverlayWindow.container() : rootLayout;
+        if (overlayUi) {
+            DynamicIslandView.onPillRectChanged = r -> com.pixelsight.overlay.OverlayWindow.updateTouchableRegion(r);
+        }
+
         ArrayListView arrayListView = new ArrayListView(host);
-        rootLayout.addView(arrayListView, new FrameLayout.LayoutParams(-1, -1));
+        ui.addView(arrayListView, new FrameLayout.LayoutParams(-1, -1));
 
         EditText hiddenInput = new EditText(host);
         hiddenInput.setAlpha(0f); hiddenInput.setSingleLine(true);
         tintInputCursor(hiddenInput, ClickGuiView.accentColor());
-        rootLayout.addView(hiddenInput, new FrameLayout.LayoutParams(1, 1));
+        ui.addView(hiddenInput, new FrameLayout.LayoutParams(1, 1));
 
-        rootLayout.addView(clickGuiView, new FrameLayout.LayoutParams(-1, -1));
+        ui.addView(clickGuiView, new FrameLayout.LayoutParams(-1, -1));
 
         solsticeGuiView = new SolsticeGuiView(host);
         solsticeGuiView.setElevation(20f);
-        rootLayout.addView(solsticeGuiView, new FrameLayout.LayoutParams(-1, -1));
+        ui.addView(solsticeGuiView, new FrameLayout.LayoutParams(-1, -1));
 
         DynamicIslandView islandView = new DynamicIslandView(host);
         islandView.setElevation(15f);
-        rootLayout.addView(islandView, new FrameLayout.LayoutParams(-1, -1));
+        ui.addView(islandView, new FrameLayout.LayoutParams(-1, -1));
 
         NotificationView notifView = new NotificationView(host);
         notifView.setElevation(25f);
-        rootLayout.addView(notifView, new FrameLayout.LayoutParams(-1, -1));
+        ui.addView(notifView, new FrameLayout.LayoutParams(-1, -1));
 
         FloatingButtonView floatingButton = new FloatingButtonView(host);
         FrameLayout.LayoutParams btnParams = new FrameLayout.LayoutParams(160, 160);
         btnParams.gravity = Gravity.TOP | Gravity.START;
         btnParams.leftMargin = 80; btnParams.topMargin = 80;
         floatingButton.setElevation(30f);
-        rootLayout.addView(floatingButton, btnParams);
+        ui.addView(floatingButton, btnParams);
 
-        // 原项目（Dinosaur）式系统悬浮球：有“显示在其他应用上层”权限时，球挂独立 overlay
-        // 窗口（TYPE_APPLICATION_OVERLAY），游戏内可见、退出软件后仍在；无权限回退应用内球
-        //（预览壳没声明悬浮窗权限，永远走回退，不影响预览链路）。
-        final boolean overlayBall = com.pixelsight.overlay.OverlayBall.install(host);
         if (overlayBall) {
             floatingButton.setVisibility(View.GONE);   // 应用内球下岗（仍留布局，占位无害）
             ClickGuiView.floatingBall = null;          // 防 setBallVisible 把旧球拉回来
@@ -145,6 +152,7 @@ public class PreviewEntry implements UiPlugin {
             try {
                 boolean hide = ClickGuiView.isGuiVisible() || ClickGuiView.triggerMode != 0 || !ClickGuiView.ballVisibleState;
                 if (overlayBall) com.pixelsight.overlay.OverlayBall.setHidden(hide);
+                com.pixelsight.overlay.OverlayWindow.syncState();
             } catch (Throwable ignored) {}
         };
         ClickGuiView.onGuiVisibilityChanged = () -> {};
@@ -168,7 +176,7 @@ public class PreviewEntry implements UiPlugin {
         aiInput.setOnFocusChangeListener((v, hasFocus) -> { updateAiInputBackground(aiInput); if (clickGuiView != null) clickGuiView.invalidate(); });
         tintInputCursor(aiInput, ClickGuiView.accentColor());
         aiInput.setVisibility(View.GONE);
-        rootLayout.addView(aiInput, new FrameLayout.LayoutParams(1, 1));
+        ui.addView(aiInput, new FrameLayout.LayoutParams(1, 1));
         aiInput.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -192,7 +200,7 @@ public class PreviewEntry implements UiPlugin {
         modalInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         modalInput.setSaveEnabled(false);
         modalInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        rootLayout.addView(modalInput, new FrameLayout.LayoutParams(1, 1));
+        ui.addView(modalInput, new FrameLayout.LayoutParams(1, 1));
         modalInput.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -291,12 +299,14 @@ public class PreviewEntry implements UiPlugin {
                 if (clickGuiView.isVisible) clickGuiView.closeGui();
                 solsticeGuiView.openGui(0, 0);
             }
+            com.pixelsight.overlay.OverlayWindow.syncState();
         };
 
         DynamicIslandView.onLongPressListener = () -> {
             if (ClickGuiView.triggerMode == 2) {
                 if (ClickGuiView.guiMode == 0) clickGuiView.toggle(islandView.getIslandCenterX(), islandView.getIslandCenterY());
                 else solsticeGuiView.toggle(islandView.getIslandCenterX(), islandView.getIslandCenterY());
+                com.pixelsight.overlay.OverlayWindow.syncState();
                 hideKeyboard(host, hiddenInput);
             }
         };
@@ -321,6 +331,7 @@ public class PreviewEntry implements UiPlugin {
                 float cx = floatingButton.getX() + floatingButton.getWidth() / 2f;
                 float cy = floatingButton.getY() + floatingButton.getHeight() / 2f;
                 if (ClickGuiView.guiMode == 0) clickGuiView.toggle(cx, cy); else solsticeGuiView.toggle(cx, cy);
+                com.pixelsight.overlay.OverlayWindow.syncState();
                 hideKeyboard(host, hiddenInput);
             }).start();
         });
@@ -331,6 +342,7 @@ public class PreviewEntry implements UiPlugin {
         if (ClickGuiView.triggerMode == 1 && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
             if (ClickGuiView.guiMode == 0 && clickGuiView != null) clickGuiView.toggle(0, 0);
             else if (ClickGuiView.guiMode == 1 && solsticeGuiView != null) solsticeGuiView.toggle(0, 0);
+            com.pixelsight.overlay.OverlayWindow.syncState();
             return true;
         }
         return false;

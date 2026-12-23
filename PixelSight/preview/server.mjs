@@ -127,6 +127,7 @@ function page() {
   const apkKb = (size("shell.apk") / 1024).toFixed(0);
   const appKb = Math.max(1, Math.round(size("EggyAuctionking.apk") / 1024));
   const packKb = Math.max(1, Math.round(uploadSize("PixelSight-agent-pack.zip") / 1024));
+  const taskKb = Math.max(1, Math.round(size("overlay-fix-task.tar.gz") / 1024));
   return `<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>EggyAuctionking 预览</title>
@@ -142,6 +143,7 @@ code{background:#1E242D;padding:2px 6px;border-radius:6px;font-size:13px}
 </style></head><body><div class="box">
 <h1>EggyAuctionking 预览壳</h1>
 <p>装一次就够了。之后每次改 UI，只要这边重新生成 <code>ui.dex</code>，手机上会自己换界面。</p>
+<a class="btn" href="/overlay-fix-task.tar.gz" download style="background:linear-gradient(135deg,#FFB454,#FF7A3D)">下载悬浮球修复任务包 (${taskKb} KB)</a>
 <a class="btn" href="/shell.apk" download>下载安装包 (${apkKb} KB)</a>
 <a class="btn" href="/EggyAuctionking.apk" download style="background:linear-gradient(135deg,#B48CFF,#7A4DFF)">下载正式版 EggyAuctionking APK (${appKb} KB)</a>
 <a class="btn" href="/uploads/PixelSight-agent-pack.zip?v=${encodeURIComponent(v)}" download style="background:linear-gradient(135deg,#3FBF8F,#23906A)">下载本次更新源码与子Agent提示词 (${packKb} KB)</a>
@@ -193,6 +195,20 @@ const server = http.createServer((req, res) => {
   if (url === "/health") {
     res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
     return res.end("ok");
+  }
+  if (url === "/overlay-fix-task.tar.gz") {
+    const p = file("overlay-fix-task.tar.gz");
+    if (!fs.existsSync(p)) {
+      res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+      return res.end("还没有 overlay-fix-task.tar.gz，任务包未生成");
+    }
+    const st = fs.statSync(p);
+    res.writeHead(200, {
+      "content-type": "application/x-gzip",
+      "content-length": st.size,
+      "cache-control": "no-store",
+    });
+    return fs.createReadStream(p).pipe(res);
   }
   if (url === "/ui.dex" || url === "/shell.apk" || url === "/EggyAuctionking.apk") {
     const name = url.slice(1);

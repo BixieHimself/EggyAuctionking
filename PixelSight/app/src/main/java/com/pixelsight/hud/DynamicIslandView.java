@@ -59,6 +59,9 @@ public class DynamicIslandView extends View {
     private float aiAlpha = 0f;
 
     public static Runnable onLongPressListener;
+    /** pillRect 算出后回调（悬浮窗口据此更新可点区域）；冷启动首帧前不会触发。 */
+    public interface PillRectListener { void onPillRect(RectF rect); }
+    public static PillRectListener onPillRectChanged;
     private boolean isTouchingPill = false;
     private float touchDownX, touchDownY;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -272,6 +275,7 @@ public class DynamicIslandView extends View {
         float curH = baseHeight + (activeExpandHeight - baseHeight) * animProgress;
 
         pillRect.set(cx - curW / 2f, top, cx + curW / 2f, top + curH);
+        if (onPillRectChanged != null) onPillRectChanged.onPillRect(pillRect);
 
         // 跟随当前主题的浮岛背景（浅色为半透明浅色，深色为半透明深色）
         int islandCard = ClickGuiView.themeCardBg();

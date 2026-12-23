@@ -2,7 +2,6 @@ package com.pixelsight.overlay;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -27,7 +26,7 @@ import com.pixelsight.gui.ClickGuiView;
  *   - 挂在 WindowManager 的 TYPE_APPLICATION_OVERLAY 窗口上，不依附 Activity，
  *     游戏内可见、退出软件后仍在（无障碍服务常驻保活进程）；
  *   - 拖动移动的是窗口本身（updateViewLayout），不像应用内球 setX/setY 会被窗口裁剪；
- *   - 点球拉起 ShellActivity（singleTask），面板就绪后自动打开；
+ *   - 点球直接打开 OverlayWindow 容器里的面板（绝不拉起 Activity）；
  *   - 位置记忆到 SharedPreferences，下次安装窗口时还原；
  *   - 面板打开 / 触发模式藏球 / 小窗收球时由 PreviewEntry 调 setHidden 移除窗口。
  *
@@ -75,12 +74,16 @@ public final class OverlayBall {
         }
     }
 
-    private static int overlayType() {
+    static int overlayType() {
         // min-api 26 走 TYPE_APPLICATION_OVERLAY；老系统兜底 TYPE_PHONE（仅编译期保留）。
         return Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
     }
+
+    /** 同包 OverlayWindow 复用同一个 WindowManager / 应用 Context，不另起一套悬浮机制。 */
+    static WindowManager windowManager() { return wm; }
+    static Context appContext() { return app; }
 
     /** true = 隐藏（移除窗口）；false = 显示。幂等，可在主线程随意调。 */
     public static synchronized void setHidden(boolean hide) {
@@ -196,24 +199,22 @@ public final class OverlayBall {
             return super.onTouchEvent(e);
         }
 
-        /** 点球：拉起主界面（singleTask 直接带回前台），面板就绪后自动打开。 */
+        /** 点球：直接在系统悬浮容器里打开面板，绝不拉起 Activity。 */
         private void launchPanel() {
-            try {
-                Intent it = new Intent();
-                it.setClassName(app, "com.pixelsight.shell.ShellActivity");
-                it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                app.startActivity(it);
-            } catch (Throwable ignored) {}
+            OverlayWindow.install(app);
             scheduleOpen(0);
         }
 
-        /** ShellActivity 无 onNewIntent（壳代码不动），这里轮询等面板装配好再开。 */
+        /** 沿用原轮询思路等 overlay 容器里的面板装配好再开（壳代码不动）。 */
         private void scheduleOpen(final int n) {
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 try {
                     ClickGuiView g = ClickGuiView.instance;
-                    if (g != null && g.isAttachedToWindow()) {
+                    if (g != null && g.isAttachedToWindow()
+                            && OverlayWindow.isInstalled()
+                            && OverlayWindow.container() == g.getParent()) {
                         if (!g.isVisible) g.openGui(0, 0);
+                        OverlayWindow.syncState();
                         return;
                     }
                     if (n < 12) scheduleOpen(n + 1);   // 首次冷启动要过认证页，多等一会
