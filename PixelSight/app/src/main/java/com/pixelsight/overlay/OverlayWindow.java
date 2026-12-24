@@ -53,6 +53,11 @@ public final class OverlayWindow {
     private static final RectF drawRect = new RectF();
     private static boolean panelAdded = false;
     private static boolean hudAdded = false;
+    /** 小窗位置由拖动增量独立累积（Operit state.x/y 口径），不再由绘制矩形反推。 */
+    private static float dragOffsetX = 0f, dragOffsetY = 0f;
+    /** 小窗需要输入法时临时清 NOT_FOCUSABLE，照 Operit setFocusable(true/false) 双向切换。 */
+    private static boolean imeFocus = false;
+    private static Runnable imeRunnable;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Runnable DETACH = () -> detachPanel();
     /** 窗口参数与画布平移必须同帧生效；覆盖式 post，取最后一次状态。 */
@@ -96,6 +101,12 @@ public final class OverlayWindow {
                 canvasHost = new FrameLayout(app);
                 panelRoot.addView(canvasHost,
                         new FrameLayout.LayoutParams(screenW, screenH));
+                // 小窗输入态点了窗口外面：收起键盘并恢复不可聚焦（Operit WATCH_OUTSIDE_TOUCH 语义）
+                panelRoot.setOnTouchListener((v, e) -> {
+                    if (e.getAction() == android.view.MotionEvent.ACTION_OUTSIDE && imeFocus)
+                        setFocusable(false);
+                    return false;
+                });
             } else if (!ClickGuiView.isMiniMode()) {
                 // 小窗态画布尺寸恒定，install 每次权限重检也会走到这里，不能刷新，
                 // 否则重新形成「窗口尺寸→画布尺寸→绘制矩形→窗口尺寸」的反馈回路
@@ -103,6 +114,9 @@ public final class OverlayWindow {
             }
             // 面板矩形回调：绘制帧内推送，只注册一次
             ClickGuiView.onMiniRectChanged = r -> updateDrawRect(r);
+            // 小窗拖动增量直接喂窗口参数，不再改绘制矩形：窗口移动与画布反向平移
+            // 叠加会形成两个坐标系互相补偿，时序差就是"一滑就乱飘"
+            ClickGuiView.onMiniDrag = (dx, dy) -> movePanel(dx, dy);
             attachHud(app);
             return panelRoot != null && canvasHost != null && wm != null;
         } catch (Throwable t) {
@@ -225,6 +239,7 @@ public final class OverlayWindow {
         }
         panelAdded = false;
         drawRect.setEmpty();
+        resetInteractionState();
         if (lp != null) {
             lp.x = 0; lp.y = 0;
             lp.width = WindowManager.LayoutParams.MATCH_PARENT;
@@ -294,9 +309,96 @@ public final class OverlayWindow {
      */
     private static int panelFlags(boolean mini) {
         int f = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
-        if (mini) f |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+        if (mini) {
+            f |= WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+            if (imeFocus) f |= WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
+            else f |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        }
         return f;
+    }
+
+    /**
+     * 小窗拖动：照 Operit FloatingWindowManager.onMove(dx,dy)，只累加 params.x/y 后一次
+     * updateViewLayout；不动窗口宽高、不动画布平移、不改绘制矩形。内容随窗口整体移动，
+     * 坐标系唯一，不存在"窗口移动 + 画布反向平移"两套补偿，跟手且不飘。
+     */
+    public static synchronized void movePanel(float dx, float dy) {
+        if (!panelAdded || lp == null || wm == null || panelRoot == null) return;
+        if (!ClickGuiView.isMiniMode() || drawRect.isEmpty()) return;
+        dragOffsetX += dx;
+        dragOffsetY += dy;
+        int w = lp.width > 0 ? lp.width : Math.max(1, Math.round(drawRect.width()));
+        int h = lp.height > 0 ? lp.height : Math.max(1, Math.round(drawRect.height()));
+        int minVisibleW = w * 2 / 3;
+        int minVisibleH = h * 2 / 3;
+        int nx = Math.round(drawRect.left + dragOffsetX);
+        int ny = Math.round(drawRect.top + dragOffsetY);
+        nx = Math.max(-(w - minVisibleW), Math.min(nx, Math.max(0, screenW - minVisibleW / 2)));
+        ny = Math.max(0, Math.min(ny, Math.max(0, screenH - minVisibleH)));
+        // 钳制结果回写 offset，避免下次 applyBoundsNow 把窗口拉回未钳制的位置
+        dragOffsetX = nx - drawRect.left;
+        dragOffsetY = ny - drawRect.top;
+        if (lp.x != nx || lp.y != ny) {
+            lp.x = nx; lp.y = ny;
+            try { wm.updateViewLayout(panelRoot, lp); } catch (Throwable ignored) {}
+        }
+    }
+
+    /**
+     * 小窗输入法：照 Operit setFocusable(true/false)。
+     * 带 FLAG_NOT_FOCUSABLE 的 overlay 窗口里 EditText 拿不到窗口焦点，键盘不会弹；
+     * 需要输入时临时清掉该 flag（保留 NOT_TOUCH_MODAL 让窗口外仍可点），并加
+     * WATCH_OUTSIDE_TOUCH 以便点窗口外收起；输入结束立刻恢复，不改变小窗尺寸。
+     */
+    public static synchronized void setFocusable(boolean needsFocus) {
+        if (lp == null || wm == null || panelRoot == null || !panelAdded) return;
+        if (imeFocus == needsFocus) return;   // 幂等：焦点回调与显式调用会重复触发
+        if (imeRunnable != null) { MAIN.removeCallbacks(imeRunnable); imeRunnable = null; }
+        // 大窗本来就不带 NOT_FOCUSABLE，键盘一直可用；只复位状态，不做 flag 切换
+        if (!ClickGuiView.isMiniMode()) { imeFocus = false; return; }
+        imeFocus = needsFocus;
+        lp.flags = panelFlags(ClickGuiView.isMiniMode());
+        lp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
+        try { wm.updateViewLayout(panelRoot, lp); } catch (Throwable ignored) {}
+        Context app = OverlayBall.appContext();
+        android.view.inputmethod.InputMethodManager imm = app == null ? null
+                : (android.view.inputmethod.InputMethodManager)
+                        app.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (needsFocus) {
+            scheduleImeShow(0);
+        } else {
+            try {
+                View f = panelRoot.findFocus();
+                if (f != null) f.clearFocus();
+                panelRoot.clearFocus();
+            } catch (Throwable ignored) {}
+            if (imm != null) {
+                try { imm.hideSoftInputFromWindow(panelRoot.getWindowToken(), 0); }
+                catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    /** 等 Compose/EditText 真正建立输入焦点后再弹键盘，带重试（Operit scheduleImeShow 口径）。 */
+    private static void scheduleImeShow(final int retry) {
+        imeRunnable = () -> {
+            if (!imeFocus || !panelAdded || panelRoot == null) return;
+            Context app = OverlayBall.appContext();
+            if (app == null) return;
+            View host = panelRoot.findFocus();
+            if (host == null || !host.isAttachedToWindow() || host.getWindowToken() == null) {
+                if (retry < 4) scheduleImeShow(retry + 1);
+                return;
+            }
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager)
+                            app.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                try { imm.showSoftInput(host, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT); }
+                catch (Throwable ignored) {}
+            }
+        };
+        MAIN.postDelayed(imeRunnable, retry == 0 ? 200L : 50L);
     }
 
     /** 把 drawRect 同时写入窗口 lp 与画布平移；只用局部/全屏两种正常窗口形态。 */
@@ -306,8 +408,8 @@ public final class OverlayWindow {
         int nx, ny, nw, nh;
         float ntx, nty;
         if (mini) {
-            nx = Math.round(drawRect.left);
-            ny = Math.round(drawRect.top);
+            nx = Math.round(drawRect.left + dragOffsetX);
+            ny = Math.round(drawRect.top + dragOffsetY);
             nw = Math.max(1, Math.round(drawRect.width()));
             nh = Math.max(1, Math.round(drawRect.height()));
             ntx = -drawRect.left;
@@ -334,6 +436,12 @@ public final class OverlayWindow {
         }
     }
 
+    private static void resetInteractionState() {
+        imeFocus = false;
+        dragOffsetX = 0f; dragOffsetY = 0f;
+        if (imeRunnable != null) { MAIN.removeCallbacks(imeRunnable); imeRunnable = null; }
+    }
+
     /**
      * E 球显隐与面板窗口状态绑定：窗口挂载期间（含小窗、关闭动画窗口期）隐藏，
      * 窗口真正摘除后恢复；触发模式非 0 时按原有语义继续藏球。
@@ -354,6 +462,7 @@ public final class OverlayWindow {
         }
         panelAdded = false;
         drawRect.setEmpty();
+        resetInteractionState();
         lp.x = 0; lp.y = 0;
         lp.width = WindowManager.LayoutParams.MATCH_PARENT;
         lp.height = WindowManager.LayoutParams.MATCH_PARENT;

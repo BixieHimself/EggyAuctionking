@@ -298,7 +298,11 @@ public class PreviewEntry implements UiPlugin {
         aiInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         aiInput.setElevation(22f);
         aiInput.setCursorVisible(true);
-        aiInput.setOnFocusChangeListener((v, hasFocus) -> { updateAiInputBackground(aiInput); if (clickGuiView != null) clickGuiView.invalidate(); });
+        aiInput.setOnFocusChangeListener((v, hasFocus) -> {
+            com.pixelsight.overlay.OverlayWindow.setFocusable(hasFocus);
+            updateAiInputBackground(aiInput);
+            if (clickGuiView != null) clickGuiView.invalidate();
+        });
         tintInputCursor(aiInput, ClickGuiView.accentColor());
         aiInput.setVisibility(View.GONE);
         ui.addView(aiInput, new FrameLayout.LayoutParams(1, 1));
@@ -333,6 +337,8 @@ public class PreviewEntry implements UiPlugin {
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(android.text.Editable s) { if (clickGuiView != null) clickGuiView.setModalText(s.toString()); }
         });
+        modalInput.setOnFocusChangeListener((v, hasFocus) ->
+                com.pixelsight.overlay.OverlayWindow.setFocusable(hasFocus));
         modalInput.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE
                     || actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
@@ -358,6 +364,7 @@ public class PreviewEntry implements UiPlugin {
         };
         clickGuiView.setModalInputBridge(new ClickGuiView.ModalInputBridge() {
             @Override public void beginModalText(String initial, boolean numeric) {
+                com.pixelsight.overlay.OverlayWindow.setFocusable(true);
                 modalInput.setInputType(numeric
                         ? android.text.InputType.TYPE_CLASS_NUMBER
                         : android.text.InputType.TYPE_CLASS_TEXT);
@@ -368,6 +375,7 @@ public class PreviewEntry implements UiPlugin {
                 if (imm != null) imm.showSoftInput(modalInput, InputMethodManager.SHOW_IMPLICIT);
             }
             @Override public void endModalText() {
+                com.pixelsight.overlay.OverlayWindow.setFocusable(false);
                 if (modalInput.getText().length() > 0) modalInput.setText("");
                 modalInput.clearFocus();
                 hideKeyboard(host, modalInput);
@@ -379,6 +387,7 @@ public class PreviewEntry implements UiPlugin {
             private String lastHint = "";
             @Override public void showAiInput(RectF rect, String hint, boolean visible) {
                 if (!visible) {
+                    com.pixelsight.overlay.OverlayWindow.setFocusable(false);
                     if (aiInput.getVisibility() != View.GONE) {
                         aiInput.clearFocus();
                         hideKeyboard(host, aiInput);
@@ -439,7 +448,10 @@ public class PreviewEntry implements UiPlugin {
             }
         };
 
-        hiddenInput.setOnFocusChangeListener((v, hasFocus) -> clickGuiView.setSearchFocused(hasFocus));
+        hiddenInput.setOnFocusChangeListener((v, hasFocus) -> {
+            com.pixelsight.overlay.OverlayWindow.setFocusable(hasFocus);
+            clickGuiView.setSearchFocused(hasFocus);
+        });
         hiddenInput.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -447,6 +459,7 @@ public class PreviewEntry implements UiPlugin {
         });
 
         clickGuiView.setOnSearchRequestListener(() -> {
+            com.pixelsight.overlay.OverlayWindow.setFocusable(true);
             hiddenInput.requestFocus();
             InputMethodManager imm = (InputMethodManager) host.getSystemService(Context.INPUT_METHOD_SERVICE);
             if (imm != null) imm.showSoftInput(hiddenInput, InputMethodManager.SHOW_IMPLICIT);

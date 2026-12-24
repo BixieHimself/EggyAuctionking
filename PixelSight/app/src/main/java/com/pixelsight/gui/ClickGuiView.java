@@ -220,6 +220,9 @@ public class ClickGuiView extends View {
     /** AI 小窗矩形变化回调（主线程，绘制帧内触发）；null 表示退出小窗。供悬浮窗输入层定位。 */
     public static MiniRectListener onMiniRectChanged;
     public interface MiniRectListener { void onMiniRect(RectF rect); }
+    /** 小窗拖动增量回调（主线程）。由悬浮窗直接移动窗口参数，不动绘制矩形。 */
+    public static MiniDragListener onMiniDrag;
+    public interface MiniDragListener { void onDrag(float dx, float dy); }
     private final RectF lastMiniRectForOverlay = new RectF();
     private final List<RectF> aiToolHitRects = new ArrayList<>();
     private final List<String> aiToolHitKeys = new ArrayList<>();
@@ -5295,8 +5298,15 @@ public class ClickGuiView extends View {
 
             case MotionEvent.ACTION_MOVE:
                 if (miniDragging) {
-                    miniOffX += tx - miniDragDx; miniOffY += ty - miniDragDy;
+                    float ddx = tx - miniDragDx, ddy = ty - miniDragDy;
                     miniDragDx = tx; miniDragDy = ty;
+                    if (onMiniDrag != null) {
+                        // 系统悬浮窗小窗：只移动窗口，绘制矩形/画布坐标系保持不动
+                        // （Operit onMove 口径），避免窗口位移与画布反向平移互相补偿导致乱飘
+                        onMiniDrag.onDrag(ddx, ddy);
+                    } else {
+                        miniOffX += ddx; miniOffY += ddy;
+                    }
                     invalidate();
                     return true;
                 }
