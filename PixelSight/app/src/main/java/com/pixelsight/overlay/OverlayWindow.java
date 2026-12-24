@@ -58,6 +58,9 @@ public final class OverlayWindow {
     /** 小窗需要输入法时临时清 NOT_FOCUSABLE，照 Operit setFocusable(true/false) 双向切换。 */
     private static boolean imeFocus = false;
     private static Runnable imeRunnable;
+    /** 截图/识图取帧期间把自家窗口临时透明，避免暗色面板被截进画面（AI 看到黑屏的根因）。 */
+    private static boolean captureTransparent = false;
+    private static float savedPanelAlpha = 1f, savedHudAlpha = -1f;
     private static android.hardware.display.DisplayManager.DisplayListener displayListener;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Runnable DETACH = () -> detachPanel();
@@ -292,7 +295,7 @@ public final class OverlayWindow {
             lp.width = WindowManager.LayoutParams.MATCH_PARENT;
             lp.height = WindowManager.LayoutParams.MATCH_PARENT;
             lp.flags = panelFlags(false);
-            lp.alpha = 1f;
+            lp.alpha = captureAlpha();
         }
         if (canvasHost != null) {
             canvasHost.setTranslationX(0f);
@@ -352,6 +355,46 @@ public final class OverlayWindow {
         MAIN.post(APPLY_BOUNDS);
     }
 
+    /** 截图期间面板窗口目标 alpha：透明让合成画面不含自家窗口，平时恒为 1。 */
+    private static float captureAlpha() { return captureTransparent ? 0f : 1f; }
+
+    /**
+     * 截图/识图取帧前调用：把面板窗口与 HUD 装饰窗口的窗口级 alpha 临时置 0。
+     * 无障碍 takeScreenshot / MediaProjection 镜像都会把自家暗色面板一起合成进去，
+     * 模型拿到的就是一整张近黑图；仅换窗口参数、不摘窗口、不动画布坐标系，
+     * 截图结束 endCapture 原值恢复，用户基本无感。幂等、可重入。
+     */
+    public static synchronized void beginCapture() {
+        if (captureTransparent) return;
+        captureTransparent = true;
+        if (panelAdded && lp != null && wm != null && panelRoot != null) {
+            savedPanelAlpha = lp.alpha;
+            lp.alpha = 0f;
+            try { wm.updateViewLayout(panelRoot, lp); } catch (Throwable ignored) {}
+        }
+        if (hudAdded && hudLp != null && wm != null && hudContainer != null) {
+            savedHudAlpha = hudLp.alpha;
+            hudLp.alpha = 0f;
+            try { wm.updateViewLayout(hudContainer, hudLp); } catch (Throwable ignored) {}
+        }
+    }
+
+    /** 截图/识图取帧后调用：恢复窗口原始 alpha。必须成对调用（try/finally）。 */
+    public static synchronized void endCapture() {
+        if (!captureTransparent) return;
+        captureTransparent = false;
+        if (panelAdded && lp != null && wm != null && panelRoot != null && savedPanelAlpha >= 0f) {
+            lp.alpha = savedPanelAlpha;
+            try { wm.updateViewLayout(panelRoot, lp); } catch (Throwable ignored) {}
+        }
+        if (hudAdded && hudLp != null && wm != null && hudContainer != null && savedHudAlpha >= 0f) {
+            hudLp.alpha = savedHudAlpha;
+            try { wm.updateViewLayout(hudContainer, hudLp); } catch (Throwable ignored) {}
+        }
+        savedPanelAlpha = 1f;
+        savedHudAlpha = -1f;
+    }
+
     /**
      * 面板窗口 flags：
      * - 小窗必须带 NOT_TOUCH_MODAL（窗口外触摸交给下层）与 NOT_FOCUSABLE；
@@ -382,12 +425,11 @@ public final class OverlayWindow {
         dragOffsetY += dy;
         int w = lp.width > 0 ? lp.width : Math.max(1, Math.round(drawRect.width()));
         int h = lp.height > 0 ? lp.height : Math.max(1, Math.round(drawRect.height()));
-        int minVisibleW = w * 2 / 3;
-        int minVisibleH = h * 2 / 3;
         int nx = Math.round(drawRect.left + dragOffsetX);
         int ny = Math.round(drawRect.top + dragOffsetY);
-        nx = Math.max(-(w - minVisibleW), Math.min(nx, Math.max(0, screenW - minVisibleW)));
-        ny = Math.max(0, Math.min(ny, Math.max(0, screenH - minVisibleH)));
+        // 完整可见：允许 1/3 出屏时，特定宽高比/位置下窗口下部会被屏幕裁掉（小窗下半部分消失）
+        nx = Math.max(0, Math.min(nx, Math.max(0, screenW - w)));
+        ny = Math.max(0, Math.min(ny, Math.max(0, screenH - h)));
         // 钳制结果回写 offset，避免下次 applyBoundsNow 把窗口拉回未钳制的位置
         dragOffsetX = nx - drawRect.left;
         dragOffsetY = ny - drawRect.top;
@@ -412,12 +454,10 @@ public final class OverlayWindow {
         int nh = Math.max(1, Math.round(r.height()));
         int nx = Math.round(r.left + dragOffsetX);
         int ny = Math.round(r.top + dragOffsetY);
-        // 窗口边界钳制与 movePanel 同口径（Operit onMove）：保证 2/3 可见。
-        // 只在极端边界生效，常规缩放下 nx/ny 恒定，左上角彻底锁死。
-        int minVisibleW = nw * 2 / 3;
-        int minVisibleH = nh * 2 / 3;
-        nx = Math.max(-(nw - minVisibleW), Math.min(nx, Math.max(0, screenW - minVisibleW)));
-        ny = Math.max(0, Math.min(ny, Math.max(0, screenH - minVisibleH)));
+        // 边界钳制与 movePanel 同口径：小窗完整可见，绝不允许下部被屏幕裁掉。
+        // 只在贴边时生效，常规缩放下 nx/ny 恒定，左上角彻底锁死。
+        nx = Math.max(0, Math.min(nx, Math.max(0, screenW - nw)));
+        ny = Math.max(0, Math.min(ny, Math.max(0, screenH - nh)));
         dragOffsetX = nx - r.left;
         dragOffsetY = ny - r.top;
         float ntx = -r.left, nty = -r.top;
@@ -511,12 +551,18 @@ public final class OverlayWindow {
             nty = 0f;
         }
         int flags = panelFlags(mini);
+        float alpha = captureAlpha();
+        if (mini) {
+            // 小窗完整可见：绘制矩形若超出当前屏幕（旋转后旧坐标系），钳到屏幕内
+            nx = Math.max(0, Math.min(nx, Math.max(0, screenW - nw)));
+            ny = Math.max(0, Math.min(ny, Math.max(0, screenH - nh)));
+        }
         // 只有窗口参数真的变化才 updateViewLayout：拖动时逐帧全量 relayout 会打断触摸
         // 序列、造成小窗乱飘。画布平移是 View 属性，同帧一起改，保持坐标系一致。
         boolean changed = lp.x != nx || lp.y != ny || lp.width != nw || lp.height != nh
-                || lp.flags != flags || lp.alpha != 1f;
+                || lp.flags != flags || lp.alpha != alpha;
         lp.x = nx; lp.y = ny; lp.width = nw; lp.height = nh;
-        lp.flags = flags; lp.alpha = 1f;
+        lp.flags = flags; lp.alpha = alpha;
         if (canvasHost.getTranslationX() != ntx) canvasHost.setTranslationX(ntx);
         if (canvasHost.getTranslationY() != nty) canvasHost.setTranslationY(nty);
         if (changed && panelAdded) {
@@ -558,7 +604,7 @@ public final class OverlayWindow {
         lp.x = 0; lp.y = 0;
         lp.width = WindowManager.LayoutParams.MATCH_PARENT;
         lp.height = WindowManager.LayoutParams.MATCH_PARENT;
-        lp.alpha = 1f;
+        lp.alpha = captureAlpha();
         lp.flags = panelFlags(false);
         if (canvasHost != null) {
             canvasHost.setTranslationX(0f);
@@ -578,7 +624,7 @@ public final class OverlayWindow {
             if (!panelAdded) {
                 try {
                     lp.flags = flags;
-                    lp.alpha = 1f;
+                    lp.alpha = captureAlpha();
                     wm.addView(panelRoot, lp);
                     panelAdded = true;
                     MAIN.post(OverlayBall::bringToFront);
@@ -617,7 +663,7 @@ public final class OverlayWindow {
         try {
             if (!panelAdded) {
                 lp.flags = panelFlags(ClickGuiView.isMiniMode());
-                lp.alpha = 1f;
+                lp.alpha = captureAlpha();
                 wm.addView(panelRoot, lp);
                 panelAdded = true;
                 MAIN.post(OverlayBall::bringToFront);

@@ -39,6 +39,10 @@ public class AiAccessibilityService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
+        // 无障碍服务由系统绑定，可能早于 Activity 起来；此时 AiEnv 尚未 init，
+        // isFormal() 恒为 false，会把正式包误判成预览壳去轮询 127 桥。
+        // 先自举：初始化环境判定、启动内嵌 Python 引擎与被动事件轮询。
+        try { AiTools.ensureRuntime(this); } catch (Throwable ignored) {}
         // 启动 /actions/poll 轮询（仅预览壳使用本机桥；正式包自包含，不经 127 桥）
         if (!AiEnv.isFormal()) {
             try {

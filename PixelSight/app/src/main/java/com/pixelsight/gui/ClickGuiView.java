@@ -4536,6 +4536,22 @@ public class ClickGuiView extends View {
     private static final String IMG_PLACEHOLDER = "<image attached>";
 
     /**
+     * 截图结果里的图片载体：预览桥把工具结果包在 "result" 里，正式包 AiNativeTools
+     * 直接返回裸工具结果（含 image_base64）。两种都认，取不到返回 null。
+     * 之前只认 "result"，正式包 base64 既不剥离也不插图，AI 永远看不到画面。
+     */
+    private static JSONObject screenshotPayload(String res) {
+        if (res == null || res.isEmpty()) return null;
+        try {
+            JSONObject root = new JSONObject(res);
+            JSONObject r = root.optJSONObject("result");
+            if (r != null && r.has("image_base64")) return r;
+            if (root.has("image_base64")) return root;
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /**
      * 从 screenshot 工具结果里剥掉 image_base64，返回可安全落盘/回灌的文本 JSON。
      * 解析失败或没有图片时返回 null（调用方保持 finalResult 原样，绝不让工具写回失败）。
      */
@@ -4543,8 +4559,10 @@ public class ClickGuiView extends View {
         if (res == null || res.isEmpty()) return null;
         try {
             JSONObject root = new JSONObject(res);
+            // 必须拿 root 里的对象引用：screenshotPayload 内部会重新解析一份，
+            // 改它不会写回 root，剥离就失效（base64 仍会落盘并回灌给模型）
             JSONObject r = root.optJSONObject("result");
-            if (r == null || !r.has("image_base64")) return null;
+            if (r == null || !r.has("image_base64")) r = root;
             String b64 = r.optString("image_base64", "");
             if (b64 == null || b64.isEmpty()) return null;
             r.put("image_base64", IMG_PLACEHOLDER);
@@ -4564,9 +4582,8 @@ public class ClickGuiView extends View {
         String b64 = null;
         String mime = "image/jpeg";
         try {
-            JSONObject root = new JSONObject(res);
-            JSONObject r = root.optJSONObject("result");
-            if (r != null && r.optBoolean("ok", false)) {
+            JSONObject r = screenshotPayload(res);
+            if (r != null) {
                 String s = r.optString("image_base64", "");
                 if (s != null && !s.isEmpty()) {
                     b64 = s;

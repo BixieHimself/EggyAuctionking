@@ -62,6 +62,7 @@ public class PreviewEntry implements UiPlugin {
             com.pixelsight.ai.AiPermissions.markScreenCaptureGranted(host, granted);
             if (granted) com.pixelsight.shell.AiCaptureService.start(host, resultCode, data);
             else com.pixelsight.shell.AiCaptureService.stop(host);
+            try { com.pixelsight.ai.AiTools.ensureRuntime(host); } catch (Throwable ignored) {}
             if (clickGuiView != null) clickGuiView.invalidate();
             return true;
         }
@@ -84,6 +85,8 @@ public class PreviewEntry implements UiPlugin {
         applyImmersive(window);
 
         AIConfig.ensureLoaded(host);
+        // AI 运行框架自举：不在用户点第一次工具时才启动，避免正式包永远停在"框架没运行"
+        try { com.pixelsight.ai.AiTools.ensureRuntime(host); } catch (Throwable ignored) {}
         FrameLayout rootLayout = new FrameLayout(host);
         GradientDrawable gradientBackground = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
@@ -146,6 +149,8 @@ public class PreviewEntry implements UiPlugin {
                 boolean has = com.pixelsight.ai.AiPermissions.hasOverlay(host);
                 if (has) com.pixelsight.overlay.OverlayBall.install(host);
                 else com.pixelsight.overlay.OverlayBall.setHidden(true);
+                // 从系统设置页返回：无广播可用，resume 重检顺带把框架各线程拉起来
+                try { com.pixelsight.ai.AiTools.ensureRuntime(host); } catch (Throwable ignored) {}
                 applyOverlayBallUi();   // 幂等：补挂/释放 HUD 窗口、迁移 HUD、同步球显隐
                 checkOverlayPermissionWithBackoff(attempt + 1);
             } catch (Throwable ignored) {}
@@ -479,6 +484,26 @@ public class PreviewEntry implements UiPlugin {
 
         // 后面才创建的输入框等一并搬到正确落点
         migratePanelViews();
+        reportAiRuntimeStatus(host);
+    }
+
+    /** 明确告知用户框架还缺哪一类权限，不再"申请了却没人点、框架静默不运行"。 */
+    private void reportAiRuntimeStatus(android.content.Context ctx) {
+        try {
+            boolean ov = com.pixelsight.ai.AiPermissions.hasOverlay(ctx);
+            boolean acc = com.pixelsight.ai.AiPermissions.hasAccessibility(ctx);
+            boolean cap = com.pixelsight.ai.AiPermissions.hasScreenCapture(ctx);
+            if (ov && acc && cap) {
+                com.pixelsight.hud.NotificationView.showTool("AI 框架已就绪", "无障碍 / 录屏 / 悬浮窗均已开启");
+                return;
+            }
+            StringBuilder miss = new StringBuilder();
+            if (!ov) miss.append("悬浮窗 ");
+            if (!acc) miss.append("无障碍服务 ");
+            if (!cap) miss.append("屏幕录制 ");
+            com.pixelsight.hud.NotificationView.showTool("AI 框架未就绪",
+                    "缺少：" + miss.toString().trim() + "；请在 AI 权限页逐项开启，返回后自动重检");
+        } catch (Throwable ignored) {}
     }
 
     @Override

@@ -46,6 +46,7 @@ public class AiTools {
     private static final Object passiveLock = new Object();
     private static volatile boolean passiveRunning = false;
     private static volatile long passiveLastSeq = 0L;
+    private static volatile boolean pythonBootStarted = false;
     /** 桥接进程启动标识（epoch），来自 /events/poll 的 epoch 字段；变化时判定桥接已重启。 */
     private static volatile String passiveEpoch = "";
     private static String bridgeBase = "";
@@ -83,6 +84,30 @@ public class AiTools {
         } catch (Throwable ignored) {}
         // 预览壳默认连接本机工具桥；此默认值只在非正式包生效
         if (bridgeBase == null || bridgeBase.trim().isEmpty()) bridgeBase = "http://127.0.0.1:8012";
+    }
+
+    /**
+     * AI 运行框架自举：权限就绪 / Activity resume / 无障碍服务连上时调用。
+     * 之前 AiPython.ensureStarted 只在 callTool/pollEvents/pushFrame 里被动触发，
+     * 而这三处分别被权限门、被动事件门的 hasAccessibility 卡住、或依赖录屏授权，
+     * 导致正式包内嵌 Python 框架从未启动、AI 永远调不到识图工具。
+     * 这里主动起引擎与被动事件轮询，幂等、可重复调用。
+     */
+    public static synchronized void ensureRuntime(Context ctx) {
+        if (ctx == null) return;
+        ensureLoaded(ctx);                    // 内含 AiEnv.init 与 appContext 赋值
+        if (AiEnv.isFormal() && !pythonBootStarted) {
+            pythonBootStarted = true;
+            // Chaquopy 启动 + 加载 numpy/opencv/Framework 耗时数秒，必须离主线程，
+            // 否则无障碍服务 onServiceConnected / Activity onCreate 会 ANR。
+            final Context app = ctx.getApplicationContext();
+            Thread boot = new Thread(() -> {
+                try { AiPython.isAvailable(app); } catch (Throwable ignored) {}
+            }, "EggyAuctionking-PythonBoot");
+            boot.setDaemon(true);
+            boot.start();
+        }
+        ensurePassiveEvents();
     }
 
     public static void setBridgeBase(String url) {
@@ -305,7 +330,7 @@ public class AiTools {
             if (AiEnv.isFormal()) {
                 // 正式包工具全部走应用内原生实现（无障碍控件树/手势/截屏/输入），只需无障碍权限
                 if (!accessibility) {
-                    return "{\"ok\":false,\"error\":\"工具未执行：未获得无障碍权限。请先在 AI 权限页授权后再试。\"}";
+                    return "{\"ok\":false,\"error\":\"工具未执行：无障碍服务未开启或未连接。请在 AI 权限页点『无障碍服务』，在系统设置里打开 EggyAuctionking 开关；返回应用后会自动重检，无需重启。\"}";
                 }
             } else {
                 boolean capture = AiPermissions.hasScreenCapture(ctx);
@@ -397,10 +422,8 @@ public class AiTools {
         Thread t = new Thread(() -> {
             while (passiveRunning) {
                 boolean formal = AiEnv.isFormal();
-                if (formal && !AiPermissions.hasAccessibility(appContext)) {
-                    try { Thread.sleep(1000L); } catch (InterruptedException e) { break; }
-                    continue;
-                }
+                // 内嵌 Python 框架不依赖无障碍权限：以前这里被 hasAccessibility 卡住，
+                // pollEvents 永远不调用，AiPython.ensureStarted 也就永远没机会启动引擎。
                 try { Thread.sleep(formal ? 250L : 700L); } catch (InterruptedException e) { break; }
                 try {
                     String res;

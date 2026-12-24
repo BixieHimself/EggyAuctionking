@@ -334,7 +334,19 @@ public final class AiNativeTools {
 
     private static String screenshot() throws Exception {
         AiAccessibilityService s = svc();
-        if (s == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        if (s == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍服务并确认开关已打开");
+        // 自家面板/HUD 是 TYPE_APPLICATION_OVERLAY，无障碍整屏截屏与 MediaProjection 镜像
+        // 都会把它一起合成进画面；开着面板截图时模型拿到的就是一整张近黑的自家面板。
+        // 取帧期间把自家窗口临时透明，取完恢复，不摘窗口、不动坐标系。
+        com.pixelsight.overlay.OverlayWindow.beginCapture();
+        try {
+            return screenshotInternal(s);
+        } finally {
+            com.pixelsight.overlay.OverlayWindow.endCapture();
+        }
+    }
+
+    private static String screenshotInternal(AiAccessibilityService s) throws Exception {
         // 优先走映射采集帧（AiCaptureService 的 MediaProjection，与用户录屏/直播同源）：
         // 部分机型无障碍整屏截屏会得到大面积黑色画面，映射帧不受影响。
         // 旧壳没有该口子（NoSuchMethodError）或采集未开启时静默回退到无障碍截屏。
