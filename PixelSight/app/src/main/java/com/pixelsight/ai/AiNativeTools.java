@@ -115,12 +115,28 @@ public final class AiNativeTools {
         return AiAccessibilityService.instance;
     }
 
+    /**
+     * 控件树读取带重试（Operit getUIHierarchyWithRetry 口径）：无障碍服务刚连上、
+     * 窗口切换、服务短暂不可用时，一次性 dump 常返回空树；以前直接把 0 节点当
+     * "界面为空"发给 AI，导致看控件/点控件全部落空。
+     */
     private static JSONArray dump(int max) {
-        AiAccessibilityService s = svc();
-        if (s == null) return null;
-        JSONArray arr = s.dumpNodes(max);
-        refreshRegistry(arr);
-        return arr;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            AiAccessibilityService s = svc();
+            if (s == null) {
+                if (attempt == 2) return null;
+            } else {
+                JSONArray arr = s.dumpNodes(max);
+                if (arr != null && arr.length() > 0) {
+                    refreshRegistry(arr);
+                    return arr;
+                }
+            }
+            if (attempt < 2) {
+                try { Thread.sleep(250L); } catch (InterruptedException e) { break; }
+            }
+        }
+        return null;
     }
 
     private static void refreshRegistry(JSONArray nodes) {
@@ -182,17 +198,24 @@ public final class AiNativeTools {
 
     /** 按名称找节点：先精确、再包含；可点击优先、文字节点优先。 */
     private static JSONObject findByName(JSONArray nodes, String name) {
+        return findByName(nodes, name, 0);
+    }
+
+    /** 同名节点可按 index 选第 N 个（Operit clickElement 的 index 口径）。 */
+    private static JSONObject findByName(JSONArray nodes, String name, int index) {
         if (nodes == null || isEmptyText(name)) return null;
         String q = name.trim().toLowerCase();
         JSONObject contains = null;
         JSONObject containsClickable = null;
+        int exactSeen = 0, containSeen = 0;
         for (int i = 0; i < nodes.length(); i++) {
             JSONObject n = nodes.optJSONObject(i);
             if (n == null) continue;
             String t = nodeText(n).toLowerCase();
             if (t.isEmpty()) continue;
-            if (t.equals(q)) return n;
+            if (t.equals(q)) { if (exactSeen++ >= index) return n; continue; }
             if (t.contains(q)) {
+                if (containSeen++ < index) continue;
                 if (contains == null) contains = n;
                 if (n.optBoolean("clickable", false)) containsClickable = n;
             }
@@ -219,15 +242,19 @@ public final class AiNativeTools {
     }
 
     private static boolean tapCenter(JSONObject node) {
+        int[] c = centerOf(node);
+        return c != null && tapPoint(c[0], c[1]);
+    }
+
+    /** 所有点击最终统一到一条手势路径（Operit clickElement / tap 都走 performClick(x,y)）。 */
+    private static boolean tapPoint(int x, int y) {
         AiAccessibilityService s = svc();
         if (s == null) return false;
-        int[] c = centerOf(node);
-        if (c == null) return false;
         try {
             JSONObject spec = new JSONObject();
             spec.put("action", "tap");
-            spec.put("x1", c[0]);
-            spec.put("y1", c[1]);
+            spec.put("x1", x);
+            spec.put("y1", y);
             spec.put("duration_ms", 16L);
             return s.performTouchSync(spec);
         } catch (Throwable t) {
@@ -251,7 +278,10 @@ public final class AiNativeTools {
     private static String screenNodes(JSONObject args) throws Exception {
         int max = Math.max(1, Math.min(120, args.optInt("max_nodes", 60)));
         JSONArray nodes = dump(max);
-        if (nodes == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
+        if (nodes == null || nodes.length() == 0) {
+            return err("控件树读取失败或为空：请确认已在 AI 权限页开启无障碍服务，"
+                    + "且目标应用未开启防截屏/隐私遮挡；可稍后重试或改用 screenshot 看图");
+        }
         JSONObject out = new JSONObject();
         out.put("ok", true);
         out.put("node_count", nodes.length());
@@ -502,9 +532,41 @@ public final class AiNativeTools {
 
     private static String clickByName(JSONObject args) throws Exception {
         String name = args.optString("name", "").trim();
+        String viewId = args.optString("view_id", "").trim();
+        String desc = args.optString("content_desc", "").trim();
+        int index = Math.max(0, args.optInt("index", 0));
+        int ref = args.optInt("ref", -1);
         JSONArray nodes = dump(120);
-        if (nodes == null) return err("无障碍服务未连接：请先在 AI 权限页开启无障碍");
-        JSONObject hit = findByName(nodes, name);
+        if (nodes == null) return err("无障碍服务未连接或控件树为空：请先开启无障碍服务再 screen_nodes");
+        JSONObject hit = null;
+        if (ref > 0) {
+            // 与 touch 的 ref 口径一致：先按 ref 找节点中心，走同一条手势路径
+            int[] c = refCenter(ref);
+            if (c == null) return err("ref 已过期，请重新 screen_nodes");
+            if (!tapPoint(c[0], c[1])) return err("点击手势未完成：ref=" + ref);
+            JSONObject out = new JSONObject();
+            out.put("ok", true); out.put("action", "click"); out.put("ref", ref);
+            out.put("center", new JSONArray(java.util.Arrays.asList(c[0], c[1])));
+            return out.toString();
+        }
+        if (!viewId.isEmpty() || !desc.isEmpty()) {
+            // 照 Operit clickElement 的 resourceId / contentDesc + index 选择器
+            int seen = 0;
+            for (int i = 0; i < nodes.length(); i++) {
+                JSONObject n = nodes.optJSONObject(i);
+                if (n == null) continue;
+                String id = n.optString("view_id", "");
+                String cd = n.optString("content_desc", "");
+                boolean ok = true;
+                if (!viewId.isEmpty()) ok &= id.endsWith(viewId);
+                if (!desc.isEmpty()) ok &= desc.equalsIgnoreCase(cd);
+                if (!ok) continue;
+                if (seen++ < index) continue;
+                hit = n; break;
+            }
+        } else {
+            hit = findByName(nodes, name, index);
+        }
         if (hit == null) return err("未找到组件：" + name + "（可先 screen_nodes 查看当前界面）");
         int[] c = centerOf(hit);
         if (c == null) return err("组件缺少坐标：" + name);

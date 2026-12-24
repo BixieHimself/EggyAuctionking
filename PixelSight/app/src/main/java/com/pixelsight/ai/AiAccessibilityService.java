@@ -257,6 +257,17 @@ public class AiAccessibilityService extends AccessibilityService {
                     o.put("view_id", viewId);
                 }
             } catch (Throwable ignored) {}
+            if (!password) {
+                // 与 Operit createNode 的 content-desc 对齐：点控件可用 content_desc 选择器
+                try {
+                    CharSequence cd = node.getContentDescription();
+                    if (cd != null && cd.length() > 0) {
+                        String v = cd.toString();
+                        o.put("content_desc", v.length() > DUMP_TEXT_MAX
+                                ? v.substring(0, DUMP_TEXT_MAX) : v);
+                    }
+                } catch (Throwable ignored) {}
+            }
         } catch (Throwable ignored) {}
         return o;
     }
@@ -382,6 +393,11 @@ public class AiAccessibilityService extends AccessibilityService {
                     if (on) w.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
                     else w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
                 } catch (Throwable ignored) {}
+                // 面板/HUD 是 TYPE_APPLICATION_OVERLAY 系统窗口，不属于 Activity 的 Window：
+                // 桌面/其他 App 上注入手势时，只改 Activity 窗口等于没改，注入的点击会被自家
+                // 面板吃掉（照 Operit 点击前 hideImmediately 的口径，让自家窗口也让出触摸）。
+                try { com.pixelsight.overlay.OverlayWindow.setGesturePassthrough(on); }
+                catch (Throwable ignored) {}
             } };
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) { r.run(); return; }
             final boolean[] done = new boolean[]{false};

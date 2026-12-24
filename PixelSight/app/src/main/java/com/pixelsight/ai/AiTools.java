@@ -162,7 +162,11 @@ public class AiTools {
             nameProp.put("name", prop("string", "组件语义名，例如 第几轮、格数、价值大于、历史出价、鉴宝"));
 
             JSONObject clickProps = new JSONObject();
-            clickProps.put("name", prop("string", "要点按的组件语义名"));
+            clickProps.put("name", prop("string", "要点按的组件语义名；与 ref/view_id/content_desc 任选其一"));
+            clickProps.put("ref", prop("integer", "可选，screen_nodes 返回的节点 ref，直接点该节点中心点"));
+            clickProps.put("view_id", prop("string", "可选，控件资源 id 短名，按后缀匹配"));
+            clickProps.put("content_desc", prop("string", "可选，控件 content-desc 文本，忽略大小写"));
+            clickProps.put("index", prop("integer", "可选，同名/同选择器命中多个时取第 N 个，默认 0"));
 
             JSONObject inputProps = new JSONObject();
             inputProps.put("name", prop("string", "可输入组件的语义名"));
@@ -208,7 +212,7 @@ public class AiTools {
                     "读取当前地图名、房间号、玩法与该地图品质上限（六档品质上限/权重/藏品总数区间）；优先传 name（本局画面左上绿框「地图名」文字，先 screenshot 看图读出），已确认房间号可传 room_id；绝不猜房间号。",
                     objSchema(new String[0], mapProps));
             addTool(arr, "read", "按语义名读取当前界面控件的文字（无障碍控件树），不是通用 OCR；控件树里没有该语义名时改用 screenshot 看图或 screen_nodes。", objSchema(new String[]{"name"}, nameProp));
-            addTool(arr, "click", "按语义名点击画面上的组件（红框/蓝框）。", objSchema(new String[]{"name"}, clickProps));
+            addTool(arr, "click", "点击画面上的组件（红框/蓝框）：按语义名 name，或 screen_nodes 的 ref，或 view_id / content_desc + index；最终统一走无障碍手势点击控件中心点。", objSchema(new String[0], clickProps));
             // touch：坐标级自由触摸，语义名 click 无法命中时的兜底；坐标口径与 dispatchGesture 一致（物理像素），与 grid_cells 的格子行列不同层
             JSONObject touchProps = new JSONObject();
             touchProps.put("action", prop("string", "触摸动作类型：tap 点一下，swipe 滑动，long_press 长按"));

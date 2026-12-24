@@ -60,6 +60,8 @@ public final class OverlayWindow {
     private static Runnable imeRunnable;
     /** 截图/识图取帧期间把自家窗口临时透明，避免暗色面板被截进画面（AI 看到黑屏的根因）。 */
     private static boolean captureTransparent = false;
+    /** dispatchGesture 注入期间自家 overlay 窗口让出触摸（照 Operit operationOverlay.hideImmediately 口径）。 */
+    private static boolean gesturePassthrough = false;
     private static float savedPanelAlpha = 1f, savedHudAlpha = -1f;
     private static android.hardware.display.DisplayManager.DisplayListener displayListener;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -365,6 +367,37 @@ public final class OverlayWindow {
         return panelAdded && !ClickGuiView.isMiniMode();
     }
 
+    /**
+     * 手势注入期间让自家 overlay 窗口不吃触摸，手势完成立刻恢复。
+     * Operit 用 operationOverlay.hideImmediately() 隐藏指示器；我们的面板是
+     * TYPE_APPLICATION_OVERLAY 系统窗口，Activity 窗口的 FLAG_NOT_TOUCHABLE 管不到它，
+     * 必须在窗口 lp.flags 上做。只改 flags，不动位置/尺寸/alpha/画布坐标系。
+     */
+    public static synchronized void setGesturePassthrough(boolean on) {
+        if (gesturePassthrough == on) return;
+        gesturePassthrough = on;
+        if (!panelAdded || lp == null || wm == null || panelRoot == null) return;
+        final int flags = panelFlags(ClickGuiView.isMiniMode());
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            lp.flags = flags;
+            try { wm.updateViewLayout(panelRoot, lp); } catch (Throwable ignored) {}
+        } else {
+            // 手势发起在 AI 工具线程，窗口参数更新必须回主线程且等生效后再注入
+            final boolean[] done = new boolean[]{false};
+            MAIN.post(() -> {
+                lp.flags = flags;
+                try { wm.updateViewLayout(panelRoot, lp); } catch (Throwable ignored) {}
+                synchronized (done) { done[0] = true; done.notifyAll(); }
+            });
+            synchronized (done) {
+                long deadline = System.currentTimeMillis() + 300L;
+                while (!done[0] && System.currentTimeMillis() < deadline) {
+                    try { done.wait(80L); } catch (InterruptedException e) { break; }
+                }
+            }
+        }
+    }
+
     /** 截图期间面板窗口目标 alpha：透明让合成画面不含自家窗口，平时恒为 1。 */
     private static float captureAlpha() { return captureTransparent ? 0f : 1f; }
 
@@ -415,6 +448,8 @@ public final class OverlayWindow {
      */
     private static int panelFlags(boolean mini) {
         int f = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
+        // 手势注入期间整窗不可触摸：否则大窗/小窗会吃掉 dispatchGesture 注入的点击
+        if (gesturePassthrough) f |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         if (mini) {
             f |= WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
             if (imeFocus) f |= WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH;
@@ -582,6 +617,7 @@ public final class OverlayWindow {
 
     private static void resetInteractionState() {
         imeFocus = false;
+        gesturePassthrough = false;
         dragOffsetX = 0f; dragOffsetY = 0f;
         if (imeRunnable != null) { MAIN.removeCallbacks(imeRunnable); imeRunnable = null; }
         // 面板窗口已摘除，拖动回到画布内 miniOffX/Y 口径，避免回调指向已卸载的窗口无反应；
