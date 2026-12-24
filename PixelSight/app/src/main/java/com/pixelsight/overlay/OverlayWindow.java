@@ -357,10 +357,18 @@ public final class OverlayWindow {
         if (!panelAdded || lp == null || wm == null || panelRoot == null || canvasHost == null) return;
         if (!ClickGuiView.isMiniMode() || r == null || r.isEmpty()) return;
         drawRect.set(r);
-        int nx = Math.round(r.left + dragOffsetX);
-        int ny = Math.round(r.top + dragOffsetY);
         int nw = Math.max(1, Math.round(r.width()));
         int nh = Math.max(1, Math.round(r.height()));
+        int nx = Math.round(r.left + dragOffsetX);
+        int ny = Math.round(r.top + dragOffsetY);
+        // 窗口边界钳制与 movePanel 同口径（Operit onMove）：保证 2/3 可见。
+        // 只在极端边界生效，常规缩放下 nx/ny 恒定，左上角彻底锁死。
+        int minVisibleW = nw * 2 / 3;
+        int minVisibleH = nh * 2 / 3;
+        nx = Math.max(-(nw - minVisibleW), Math.min(nx, Math.max(0, screenW - minVisibleW)));
+        ny = Math.max(0, Math.min(ny, Math.max(0, screenH - minVisibleH)));
+        dragOffsetX = nx - r.left;
+        dragOffsetY = ny - r.top;
         float ntx = -r.left, nty = -r.top;
         // 取消挂起的覆盖式 post，避免旧矩形在下一帧把窗口拉回去
         MAIN.removeCallbacks(APPLY_BOUNDS);

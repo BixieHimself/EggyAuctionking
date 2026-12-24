@@ -1043,8 +1043,11 @@ public class ClickGuiView extends View {
         th = Math.max(MINI_MIN_H, Math.min(viewH - 60f, th));
         float tl = viewW - tw - 40f + miniOffX;
         float tt = viewH - th - 60f + miniOffY;
-        tl = Math.max(8f, Math.min(viewW - tw - 8f, tl));
-        tt = Math.max(8f, Math.min(viewH - th - 8f, tt));
+        // 钳制边界不依赖 tw/th：缩放时 miniOffX 已按 Δ宽 反向补偿把左缘钉死，
+        // 若上界随宽度收缩就会吃掉补偿，左缘跟着尺寸跑，出现左右同时增长与抖动。
+        // 固定用最小尺寸作基准，窗口越界由 OverlayWindow 按 Operit 口径钳制 lp.x/y。
+        tl = Math.max(8f, Math.min(viewW - MINI_MIN_W - 8f, tl));
+        tt = Math.max(8f, Math.min(viewH - MINI_MIN_H - 8f, tt));
         return new RectF(tl, tt, tl + tw, tt + th);
     }
 
@@ -1174,9 +1177,10 @@ public class ClickGuiView extends View {
             tw = Math.max(MINI_MIN_W, Math.min(viewW - 60f, tw));
             th = Math.max(MINI_MIN_H, Math.min(viewH - 60f, th));
             float tl = viewW - tw - 40f + miniOffX, tt = viewH - th - 60f + miniOffY;
-            // 拖动偏移按屏幕钳制：小窗始终完整可见
-            tl = Math.max(8f, Math.min(viewW - tw - 8f, tl));
-            tt = Math.max(8f, Math.min(viewH - th - 8f, tt));
+            // 与 computeMiniRect 完全一致：边界固定，不随 tw/th 收缩，
+            // 保证缩放时左上角锚定不被钳制吃掉（左右抖动根因）
+            tl = Math.max(8f, Math.min(viewW - MINI_MIN_W - 8f, tl));
+            tt = Math.max(8f, Math.min(viewH - MINI_MIN_H - 8f, tt));
             curW = curW + (tw - curW) * miniAnim;
             curH = curH + (th - curH) * miniAnim;
             left = left + (tl - left) * miniAnim;
