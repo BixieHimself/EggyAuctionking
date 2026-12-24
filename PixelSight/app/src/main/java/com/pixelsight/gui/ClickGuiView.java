@@ -223,6 +223,9 @@ public class ClickGuiView extends View {
     /** 小窗拖动增量回调（主线程）。由悬浮窗直接移动窗口参数，不动绘制矩形。 */
     public static MiniDragListener onMiniDrag;
     public interface MiniDragListener { void onDrag(float dx, float dy); }
+    /** 小窗缩放回调（主线程）。同步把稳定矩形喂给悬浮窗，与拖动同一个窗口参数路径。 */
+    public static MiniResizeListener onMiniResize;
+    public interface MiniResizeListener { void onResize(RectF rect); }
     private final RectF lastMiniRectForOverlay = new RectF();
     private final List<RectF> aiToolHitRects = new ArrayList<>();
     private final List<String> aiToolHitKeys = new ArrayList<>();
@@ -1183,8 +1186,9 @@ public class ClickGuiView extends View {
         panelRect.set(left, top, left + curW, top + curH);
         // 面板窗口尺寸 = 小窗稳定矩形。动画期间不推插值矩形（否则窗口会被重新拉回
         // 接近全屏，出现"画了个小窗但整屏可交互窗口还在"的中间态）；进入/退出小窗由
-        // enterMiniMode/exitMiniMode 主动通知，拖动缩放后由这里的稳定矩形逐帧跟随。
-        if (onMiniRectChanged != null && isMini && miniAnim > 0.99f) {
+        // enterMiniMode/exitMiniMode 主动通知，缩放手势由 onMiniResize 同步推窗口参数，
+        // 这里再逐帧 post 会滞后一帧并叠加一条异步回路（缩放乱飘的根因）。
+        if (onMiniRectChanged != null && isMini && !miniResizing && miniAnim > 0.99f) {
             if (!panelRect.equals(lastMiniRectForOverlay)) {
                 lastMiniRectForOverlay.set(panelRect);
                 onMiniRectChanged.onMiniRect(new RectF(panelRect));
@@ -5254,7 +5258,9 @@ public class ClickGuiView extends View {
                     // 右下角缩放握区：往左缩/往右放宽度，往下拉高（按下快照尺寸，每帧钳制）
                     if (miniResizeZone.contains(tx, ty)) {
                         miniResizing = true;
-                        miniResDx = tx; miniResDy = ty;
+                        // 与拖动统一用屏幕原始坐标：缩放会逐帧改窗口宽高和画布平移，
+                        // 局部坐标基准随之抖动，增量口径不一致就会出现自激反馈。
+                        miniResDx = event.getRawX(); miniResDy = event.getRawY();
                         miniStartW = miniW > 0 ? miniW : getWidth() * 0.46f;
                         miniStartH = miniH > 0 ? miniH : getHeight() * 0.62f;
                         miniW = miniStartW; miniH = miniStartH;   // 初始化，避免首帧 -1 补偿跳变
@@ -5317,12 +5323,19 @@ public class ClickGuiView extends View {
                     // 右下握把：对角（左上）锚定。宽高独立跟手并钳制。
                     // 位置公式 左缘 = W − 宽 − 40 + offX：宽变化 Δ 后公式自带 +Δ 的左缘位移，
                     // offX 必须反向抵消（+= 新宽 − 旧宽），左上角才真正钉死。
-                    float newW = Math.max(MINI_MIN_W, Math.min(getWidth() - 60f, miniStartW + (tx - miniResDx)));
-                    float newH = Math.max(MINI_MIN_H, Math.min(getHeight() - 60f, miniStartH + (ty - miniResDy)));
+                    // 增量取 getRawX/getRawY，与拖动同一坐标系；窗口参数变化不再回灌到下一帧。
+                    float rawX = event.getRawX(), rawY = event.getRawY();
+                    float newW = Math.max(MINI_MIN_W, Math.min(getWidth() - 60f, miniStartW + (rawX - miniResDx)));
+                    float newH = Math.max(MINI_MIN_H, Math.min(getHeight() - 60f, miniStartH + (rawY - miniResDy)));
                     miniOffX += newW - miniW;
                     miniOffY += newH - miniH;
                     miniW = newW;
                     miniH = newH;
+                    if (onMiniResize != null) {
+                        // 与 movePanel 一样同步改窗口参数：drawRect、lp 与画布平移同帧生效，
+                        // 不走「绘制帧推矩形 → post → 下一帧 applyBoundsNow」的异步回路。
+                        onMiniResize.onResize(computeMiniRect());
+                    }
                     invalidate();
                     return true;
                 }
@@ -5398,7 +5411,11 @@ public class ClickGuiView extends View {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 if (miniDragging) { miniDragging = false; invalidate(); return true; }
-                if (miniResizing) { miniResizing = false; invalidate(); return true; }
+                if (miniResizing) {
+                    miniResizing = false;
+                    notifyMiniRect(computeMiniRect());   // 同步最终矩形，清理滞后的 post
+                    invalidate(); return true;
+                }
                 if (appearanceOpen || appearanceAnim > 0f) {
                     boolean appTap = Math.abs(tx - initialTouchX) < 15f && Math.abs(ty - initialTouchY) < 15f;
                     if (appearanceOpen) {

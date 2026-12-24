@@ -117,6 +117,8 @@ public final class OverlayWindow {
             // 小窗拖动增量直接喂窗口参数，不再改绘制矩形：窗口移动与画布反向平移
             // 叠加会形成两个坐标系互相补偿，时序差就是"一滑就乱飘"
             ClickGuiView.onMiniDrag = (dx, dy) -> movePanel(dx, dy);
+            // 缩放走同一条同步窗口参数路径，不再由绘制帧异步推矩形
+            ClickGuiView.onMiniResize = OverlayWindow::resizePanel;
             attachHud(app);
             return panelRoot != null && canvasHost != null && wm != null;
         } catch (Throwable t) {
@@ -345,6 +347,33 @@ public final class OverlayWindow {
     }
 
     /**
+     * 小窗缩放：与 movePanel 同一个同步口径。手势期间每帧把稳定矩形直接写入 drawRect、
+     * 窗口 params 与画布平移，三者同帧生效；不动 dragOffsetX/Y、flags、alpha。
+     * 不再经「绘制帧 onMiniRectChanged -> post(APPLY_BOUNDS) -> 下一帧 applyBoundsNow」，
+     * 消除窗口尺寸滞后一帧与 lp.x / canvasHost 平移生效时序差造成的局部坐标基准抖动
+     * （拖动修好后缩放乱飘的根因）。
+     */
+    private static synchronized void resizePanel(RectF r) {
+        if (!panelAdded || lp == null || wm == null || panelRoot == null || canvasHost == null) return;
+        if (!ClickGuiView.isMiniMode() || r == null || r.isEmpty()) return;
+        drawRect.set(r);
+        int nx = Math.round(r.left + dragOffsetX);
+        int ny = Math.round(r.top + dragOffsetY);
+        int nw = Math.max(1, Math.round(r.width()));
+        int nh = Math.max(1, Math.round(r.height()));
+        float ntx = -r.left, nty = -r.top;
+        // 取消挂起的覆盖式 post，避免旧矩形在下一帧把窗口拉回去
+        MAIN.removeCallbacks(APPLY_BOUNDS);
+        boolean changed = lp.x != nx || lp.y != ny || lp.width != nw || lp.height != nh;
+        lp.x = nx; lp.y = ny; lp.width = nw; lp.height = nh;
+        if (canvasHost.getTranslationX() != ntx) canvasHost.setTranslationX(ntx);
+        if (canvasHost.getTranslationY() != nty) canvasHost.setTranslationY(nty);
+        if (changed) {
+            try { wm.updateViewLayout(panelRoot, lp); } catch (Throwable ignored) {}
+        }
+    }
+
+    /**
      * 小窗输入法：照 Operit setFocusable(true/false)。
      * 带 FLAG_NOT_FOCUSABLE 的 overlay 窗口里 EditText 拿不到窗口焦点，键盘不会弹；
      * 需要输入时临时清掉该 flag（保留 NOT_TOUCH_MODAL 让窗口外仍可点），并加
@@ -443,6 +472,7 @@ public final class OverlayWindow {
         // 面板窗口已摘除，拖动回到画布内 miniOffX/Y 口径，避免回调指向已卸载的窗口无反应；
         // 下次点 E 球 showPanel -> install 会重新注册 onMiniDrag
         ClickGuiView.onMiniDrag = null;
+        ClickGuiView.onMiniResize = null;
     }
 
     /**
