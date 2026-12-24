@@ -143,7 +143,9 @@ public final class OverlayWindow {
         displayListener = new android.hardware.display.DisplayManager.DisplayListener() {
             @Override public void onDisplayAdded(int id) {}
             @Override public void onDisplayRemoved(int id) {}
-            @Override public void onDisplayChanged(int id) { onDisplayChanged(); }
+            // 必须显式限定外部类：匿名类自身已有同名 onDisplayChanged(int)，
+            // 简单名调用会只在该类里找 0 参版本而编译失败
+            @Override public void onDisplayChanged(int id) { OverlayWindow.onDisplaySizeChanged(); }
         };
         try {
             android.hardware.display.DisplayManager dm =
@@ -162,7 +164,7 @@ public final class OverlayWindow {
     }
 
     /** DisplayManager 兜底路径：按真实窗口度量刷新后再同步画布。 */
-    private static synchronized void onDisplayChanged() {
+    private static synchronized void onDisplaySizeChanged() {
         if (!panelAdded || ClickGuiView.isMiniMode()) return;
         Context app = OverlayBall.appContext();
         if (app != null) refreshScreenSize(app);
