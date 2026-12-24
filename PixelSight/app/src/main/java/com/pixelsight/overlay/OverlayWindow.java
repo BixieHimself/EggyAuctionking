@@ -58,6 +58,7 @@ public final class OverlayWindow {
     /** 小窗需要输入法时临时清 NOT_FOCUSABLE，照 Operit setFocusable(true/false) 双向切换。 */
     private static boolean imeFocus = false;
     private static Runnable imeRunnable;
+    private static android.hardware.display.DisplayManager.DisplayListener displayListener;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Runnable DETACH = () -> detachPanel();
     /** 窗口参数与画布平移必须同帧生效；覆盖式 post，取最后一次状态。 */
@@ -101,6 +102,11 @@ public final class OverlayWindow {
                 canvasHost = new FrameLayout(app);
                 panelRoot.addView(canvasHost,
                         new FrameLayout.LayoutParams(screenW, screenH));
+                // 大窗是 MATCH_PARENT，系统旋转/返回桌面竖屏时会重新布局这个窗口，
+                // 但 canvasHost 是固定像素画布，不会自己跟着变——必须在这里把新窗口尺寸
+                // 同步给画布，否则内容仍按打开时的横屏坐标系绘制（竖屏里看到强制横屏）。
+                panelRoot.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, orr, ob) ->
+                        onPanelRootLayoutChanged(r - l, b - t));
                 // 小窗输入态点了窗口外面：收起键盘并恢复不可聚焦（Operit WATCH_OUTSIDE_TOUCH 语义）
                 panelRoot.setOnTouchListener((v, e) -> {
                     if (e.getAction() == android.view.MotionEvent.ACTION_OUTSIDE && imeFocus)
@@ -110,6 +116,10 @@ public final class OverlayWindow {
             } else if (!ClickGuiView.isMiniMode()) {
                 // 小窗态画布尺寸恒定，install 每次权限重检也会走到这里，不能刷新，
                 // 否则重新形成「窗口尺寸→画布尺寸→绘制矩形→窗口尺寸」的反馈回路
+                if (panelAdded && panelRoot != null && panelRoot.getWidth() > 0) {
+                    screenW = panelRoot.getWidth();
+                    screenH = panelRoot.getHeight();
+                }
                 syncCanvasSize();
             }
             // 面板矩形回调：绘制帧内推送，只注册一次
@@ -117,6 +127,7 @@ public final class OverlayWindow {
             // 小窗拖动增量直接喂窗口参数，不再改绘制矩形：窗口移动与画布反向平移
             // 叠加会形成两个坐标系互相补偿，时序差就是"一滑就乱飘"
             ClickGuiView.onMiniDrag = (dx, dy) -> movePanel(dx, dy);
+            registerDisplayListener(app);
             // 缩放走同一条同步窗口参数路径，不再由绘制帧异步推矩形
             ClickGuiView.onMiniResize = OverlayWindow::resizePanel;
             attachHud(app);
@@ -124,6 +135,38 @@ public final class OverlayWindow {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /** 注册显示变化监听：部分 ROM 旋转时不给 MATCH_PARENT overlay 窗口重新布局，作为兜底。 */
+    private static void registerDisplayListener(Context app) {
+        if (displayListener != null || app == null) return;
+        displayListener = new android.hardware.display.DisplayManager.DisplayListener() {
+            @Override public void onDisplayAdded(int id) {}
+            @Override public void onDisplayRemoved(int id) {}
+            @Override public void onDisplayChanged(int id) { onDisplayChanged(); }
+        };
+        try {
+            android.hardware.display.DisplayManager dm =
+                    (android.hardware.display.DisplayManager)
+                            app.getSystemService(Context.DISPLAY_SERVICE);
+            if (dm != null) dm.registerDisplayListener(displayListener, MAIN);
+        } catch (Throwable ignored) {}
+    }
+
+    /** 窗口真实尺寸变化（旋转/切桌面/分屏）：把新尺寸同步给固定像素画布。 */
+    private static synchronized void onPanelRootLayoutChanged(int w, int h) {
+        if (w <= 0 || h <= 0 || !panelAdded || ClickGuiView.isMiniMode()) return;
+        // 小窗态画布恒定，不能刷新（尺寸反馈回路）；大窗 MATCH_PARENT 下窗口尺寸即屏幕尺寸
+        if (screenW != w || screenH != h) { screenW = w; screenH = h; }
+        syncCanvasSize();   // 内部判重，尺寸一致时不会重复 requestLayout
+    }
+
+    /** DisplayManager 兜底路径：按真实窗口度量刷新后再同步画布。 */
+    private static synchronized void onDisplayChanged() {
+        if (!panelAdded || ClickGuiView.isMiniMode()) return;
+        Context app = OverlayBall.appContext();
+        if (app != null) refreshScreenSize(app);
+        syncCanvasSize();
     }
 
     /** 旋转/尺寸变化后刷新画布尺寸，保证大窗恢复时按当前屏幕比例自适应（不再残留 16:9）。 */
@@ -289,6 +332,12 @@ public final class OverlayWindow {
     /** 仅在大窗打开时按当前屏幕刷新画布尺寸，保证旋屏自适应；小窗态一律不动。 */
     private static synchronized void refreshCanvasForFullscreen() {
         if (ClickGuiView.isMiniMode()) return;
+        if (panelAdded && panelRoot != null && panelRoot.getWidth() > 0) {
+            screenW = panelRoot.getWidth();
+            screenH = panelRoot.getHeight();
+            syncCanvasSize();
+            return;
+        }
         Context app = OverlayBall.appContext();
         if (app == null) return;
         refreshScreenSize(app);
