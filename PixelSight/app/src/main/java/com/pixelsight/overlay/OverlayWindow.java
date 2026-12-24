@@ -333,7 +333,7 @@ public final class OverlayWindow {
         int minVisibleH = h * 2 / 3;
         int nx = Math.round(drawRect.left + dragOffsetX);
         int ny = Math.round(drawRect.top + dragOffsetY);
-        nx = Math.max(-(w - minVisibleW), Math.min(nx, Math.max(0, screenW - minVisibleW / 2)));
+        nx = Math.max(-(w - minVisibleW), Math.min(nx, Math.max(0, screenW - minVisibleW)));
         ny = Math.max(0, Math.min(ny, Math.max(0, screenH - minVisibleH)));
         // 钳制结果回写 offset，避免下次 applyBoundsNow 把窗口拉回未钳制的位置
         dragOffsetX = nx - drawRect.left;
@@ -440,6 +440,9 @@ public final class OverlayWindow {
         imeFocus = false;
         dragOffsetX = 0f; dragOffsetY = 0f;
         if (imeRunnable != null) { MAIN.removeCallbacks(imeRunnable); imeRunnable = null; }
+        // 面板窗口已摘除，拖动回到画布内 miniOffX/Y 口径，避免回调指向已卸载的窗口无反应；
+        // 下次点 E 球 showPanel -> install 会重新注册 onMiniDrag
+        ClickGuiView.onMiniDrag = null;
     }
 
     /**

@@ -5244,7 +5244,9 @@ public class ClickGuiView extends View {
                     // 小窗拖动条：按住变深、跟手拖动整窗
                     if (miniDragHandle.contains(tx, ty)) {
                         miniDragging = true;
-                        miniDragDx = tx; miniDragDy = ty;
+                        // 锚点用屏幕原始坐标：窗口移动后 getX/getY 会随窗口位置漂移，
+                        // 与 MOVE 的增量不在同一坐标系，是小窗拖动乱飘的直接原因
+                        miniDragDx = event.getRawX(); miniDragDy = event.getRawY();
                         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                         invalidate();
                         return true;
@@ -5298,8 +5300,9 @@ public class ClickGuiView extends View {
 
             case MotionEvent.ACTION_MOVE:
                 if (miniDragging) {
-                    float ddx = tx - miniDragDx, ddy = ty - miniDragDy;
-                    miniDragDx = tx; miniDragDy = ty;
+                    float rawX = event.getRawX(), rawY = event.getRawY();
+                    float ddx = rawX - miniDragDx, ddy = rawY - miniDragDy;
+                    miniDragDx = rawX; miniDragDy = rawY;
                     if (onMiniDrag != null) {
                         // 系统悬浮窗小窗：只移动窗口，绘制矩形/画布坐标系保持不动
                         // （Operit onMove 口径），避免窗口位移与画布反向平移互相补偿导致乱飘
