@@ -96,6 +96,12 @@ public class AiTools {
     public static synchronized void ensureRuntime(Context ctx) {
         if (ctx == null) return;
         ensureLoaded(ctx);                    // 内含 AiEnv.init 与 appContext 赋值
+        if (AiEnv.isFormal()) {
+            // 映射采集是唯一帧源：框架起来后每帧模板匹配才产生被动事件。
+            // 授权结果只在 9001 那一刻启动过一次，服务被回收/框架后起时这里幂等拉起。
+            try { com.pixelsight.shell.AiCaptureService.resume(appContext); }
+            catch (Throwable ignored) {}
+        }
         if (AiEnv.isFormal() && !pythonBootStarted) {
             pythonBootStarted = true;
             // Chaquopy 启动 + 加载 numpy/opencv/Framework 耗时数秒，必须离主线程，

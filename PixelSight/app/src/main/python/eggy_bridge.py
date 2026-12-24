@@ -19,6 +19,10 @@ import traceback
 import tools_server as _ts
 
 _LOCK = threading.RLock()
+# 逐帧模板匹配是持续通道（每帧都要跑），不能与工具调用/被动事件轮询共用一把锁：
+# 匹配耗时接近或超过帧间隔时，_LOCK 几乎一直被帧持有，call_tool 与 poll_events
+# 会长期拿不到锁 —— 表现为"框架在跑但 AI 永远调不动工具、被动事件永远推不出去"。
+_FRAME_LOCK = threading.RLock()
 _CONFIGURED = False
 
 
@@ -85,7 +89,7 @@ def push_frame_jpeg(data):
         if not raw:
             return '{"ok":false,"error":"empty frame"}'
         img = Image.open(BytesIO(raw)).convert("RGB")
-        with _LOCK:
+        with _FRAME_LOCK:
             fw = _ts._load_fw()
             fw.push_frame(img)
             try:
@@ -107,8 +111,9 @@ def poll_events(after_seq=0):
             after = int(after_seq)
         except Exception:
             after = 0
-        with _LOCK:
-            res = _ts._poll_events(after)
+        # _ts._poll_events 自带 _passive_lock，不必再拿 _LOCK/_FRAME_LOCK：
+        # 被动事件必须能随时推给 AI，不能被逐帧匹配阻塞。
+        res = _ts._poll_events(after)
         return _dumps(res)
     except Exception as exc:
         return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})

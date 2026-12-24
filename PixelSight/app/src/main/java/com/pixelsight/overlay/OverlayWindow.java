@@ -355,6 +355,16 @@ public final class OverlayWindow {
         MAIN.post(APPLY_BOUNDS);
     }
 
+    /**
+     * 自家面板是否全屏遮挡画面（大窗打开）。映射采集是 AUTO_MIRROR 整屏镜像，
+     * 会把 TYPE_APPLICATION_OVERLAY 一起收进帧里；大窗开着时帧内没有游戏画面，
+     * 逐帧模板匹配只会产生误匹配，此时 AiCaptureService 跳过喂帧。
+     * 小窗/关闭态返回 false，帧照常驱动框架。
+     */
+    public static synchronized boolean isPanelOccluding() {
+        return panelAdded && !ClickGuiView.isMiniMode();
+    }
+
     /** 截图期间面板窗口目标 alpha：透明让合成画面不含自家窗口，平时恒为 1。 */
     private static float captureAlpha() { return captureTransparent ? 0f : 1f; }
 

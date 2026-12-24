@@ -22,6 +22,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.util.Base64;
+import android.util.Log;
 import android.view.Display;
 import android.view.WindowManager;
 
@@ -45,6 +46,14 @@ import java.nio.ByteOrder;
 public class AiCaptureService extends Service {
     private static final String CHANNEL = "ai_capture";
     private static final int NOTIF_ID = 9002;
+    private static final String TAG = "AiCapture";
+
+    /** 同进程内缓存 MediaProjection 授权结果（Binder token 不能落盘，进程被杀需重新授权）。 */
+    private static volatile int sResultCode = 0;
+    private static volatile Intent sResultData;
+    private static volatile java.lang.reflect.Method sPanelOccluding;
+    private static volatile boolean sPanelOccludingResolved;
+    private static volatile boolean sPushFailureLogged;
 
     private MediaProjection projection;
     private VirtualDisplay vdisplay;
@@ -69,6 +78,8 @@ public class AiCaptureService extends Service {
     private static volatile boolean aiRequest;
 
     public static void start(Context ctx, int resultCode, Intent data) {
+        sResultCode = resultCode;
+        sResultData = data;   // 供 resume 在权限重检/框架自举时幂等恢复持续采集
         try {
             Intent i = new Intent(ctx, AiCaptureService.class);
             i.putExtra("resultCode", resultCode);
@@ -79,7 +90,38 @@ public class AiCaptureService extends Service {
     }
 
     public static void stop(Context ctx) {
+        sResultData = null;   // 主动停止/急停后不允许 resume 用旧 token 把采集拉起来
         try { ctx.stopService(new Intent(ctx, AiCaptureService.class)); } catch (Throwable ignored) {}
+    }
+
+    /** 进程内缓存的授权结果是否还在（token 跨进程重启即失效）。 */
+    public static boolean hasCachedGrant() { return sResultData != null; }
+
+    /**
+     * 幂等恢复映射采集：框架自举、权限页返回、Activity resume 都调。
+     * 映射是每帧模板匹配的唯一帧源，不能只在 9001 授权那一刻启动一次。
+     */
+    public static boolean resume(Context ctx) {
+        if (ctx == null) return false;
+        if (isActive()) return true;
+        Intent d = sResultData;
+        if (d == null) return false;
+        try { start(ctx, sResultCode, d); return true; }
+        catch (Throwable t) { Log.w(TAG, "resume capture failed", t); return false; }
+    }
+
+    /** 自家全屏面板占满镜像帧时跳过喂帧：AUTO_MIRROR 会把 overlay 一起镜像进来，
+     *  此时画面里没有游戏内容，逐帧模板匹配只会产生误匹配/黑屏噪声。 */
+    private boolean frameAllowed() {
+        try {
+            if (!sPanelOccludingResolved) {
+                Class<?> c = Class.forName("com.pixelsight.overlay.OverlayWindow");
+                sPanelOccluding = c.getMethod("isPanelOccluding");
+                sPanelOccludingResolved = true;
+            }
+            Object v = sPanelOccluding.invoke(null);
+            return !(v instanceof Boolean && (Boolean) v);
+        } catch (Throwable t) { return true; }
     }
 
     // ---- AI 取帧口：常驻最新帧槽 + 按需等新帧（AI 识图用，与录屏同源） ----
@@ -239,12 +281,21 @@ public class AiCaptureService extends Service {
             byte[] jpeg = jpg.toByteArray();
             if (isFormal(this)) {
                 // 正式包：帧直接送进进程内嵌 Python 识图引擎，不经过任何本地端口。
-                // 壳源码独立编译，这里用反射调用 app 侧 AiPython，缺失时静默丢弃。
+                // 框架核心 Framework.push_frame 每帧跑模板匹配 + 驱动被动事件，
+                // 所以这条链要一直有帧，不能用无障碍截屏代替（60fps 截屏手机扛不住）。
+                if (!frameAllowed()) return;
                 try {
                     Class<?> py = Class.forName("com.pixelsight.ai.AiPython");
                     py.getMethod("pushFrame", Context.class, byte[].class)
                             .invoke(null, this, jpeg);
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    // 以前完全静默吞掉：框架没起来时每帧失败都无声无息，看起来就像"框架从没运行"。
+                    // 只报一次，避免逐帧刷爆日志。
+                    if (!sPushFailureLogged) {
+                        sPushFailureLogged = true;
+                        Log.w(TAG, "push frame to embedded python failed: " + t);
+                    }
+                }
                 return;
             }
             if (bridge == null || bridge.trim().isEmpty()) return;

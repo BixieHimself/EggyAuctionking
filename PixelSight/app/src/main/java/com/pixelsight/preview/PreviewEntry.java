@@ -149,9 +149,12 @@ public class PreviewEntry implements UiPlugin {
                 boolean has = com.pixelsight.ai.AiPermissions.hasOverlay(host);
                 if (has) com.pixelsight.overlay.OverlayBall.install(host);
                 else com.pixelsight.overlay.OverlayBall.setHidden(true);
-                // 从系统设置页返回：无广播可用，resume 重检顺带把框架各线程拉起来
+                // 从系统设置页返回：无广播可用，resume 重检顺带把框架各线程与映射采集拉起来
                 try { com.pixelsight.ai.AiTools.ensureRuntime(host); } catch (Throwable ignored) {}
+                try { com.pixelsight.shell.AiCaptureService.resume(host); } catch (Throwable ignored) {}
                 applyOverlayBallUi();   // 幂等：补挂/释放 HUD 窗口、迁移 HUD、同步球显隐
+                // 只在最后一次退避报一次，避免每轮重检刷同样一条通知
+                if (attempt == PERMISSION_RETRY.length - 1) reportAiRuntimeStatus(host);
                 checkOverlayPermissionWithBackoff(attempt + 1);
             } catch (Throwable ignored) {}
         }, PERMISSION_RETRY[attempt]);
@@ -493,16 +496,22 @@ public class PreviewEntry implements UiPlugin {
             boolean ov = com.pixelsight.ai.AiPermissions.hasOverlay(ctx);
             boolean acc = com.pixelsight.ai.AiPermissions.hasAccessibility(ctx);
             boolean cap = com.pixelsight.ai.AiPermissions.hasScreenCapture(ctx);
-            if (ov && acc && cap) {
-                com.pixelsight.hud.NotificationView.showTool("AI 框架已就绪", "无障碍 / 录屏 / 悬浮窗均已开启");
+            boolean captureRunning = com.pixelsight.shell.AiCaptureService.isActive();
+            boolean tokenLost = cap && !captureRunning
+                    && !com.pixelsight.shell.AiCaptureService.hasCachedGrant();
+            if (ov && acc && cap && captureRunning) {
+                com.pixelsight.hud.NotificationView.showTool("AI 框架已就绪",
+                        "映射采帧 / 无障碍 / 悬浮窗均已就绪，逐帧模板匹配运行中");
                 return;
             }
             StringBuilder miss = new StringBuilder();
             if (!ov) miss.append("悬浮窗 ");
-            if (!acc) miss.append("无障碍服务 ");
-            if (!cap) miss.append("屏幕录制 ");
+            if (!acc) miss.append("无障碍服务(控件树与点击) ");
+            if (!cap) miss.append("屏幕录制/映射(逐帧匹配帧源) ");
+            if (tokenLost) miss.append("映射授权已失效，请在 AI 权限页重新点一次屏幕录制 ");
+            else if (cap && !captureRunning) miss.append("映射采集拉起中 ");
             com.pixelsight.hud.NotificationView.showTool("AI 框架未就绪",
-                    "缺少：" + miss.toString().trim() + "；请在 AI 权限页逐项开启，返回后自动重检");
+                    "缺少：" + miss.toString().trim() + "；返回应用后自动重检");
         } catch (Throwable ignored) {}
     }
 
