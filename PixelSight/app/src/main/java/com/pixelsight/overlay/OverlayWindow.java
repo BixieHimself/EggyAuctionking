@@ -402,13 +402,18 @@ public final class OverlayWindow {
     private static float captureAlpha() { return captureTransparent ? 0f : 1f; }
 
     /**
-     * 截图/识图取帧前调用：把面板窗口与 HUD 装饰窗口的窗口级 alpha 临时置 0。
-     * 无障碍 takeScreenshot / MediaProjection 镜像都会把自家暗色面板一起合成进去，
-     * 模型拿到的就是一整张近黑图；仅换窗口参数、不摘窗口、不动画布坐标系，
-     * 截图结束 endCapture 原值恢复，用户基本无感。幂等、可重入。
+     * 截图/识图取帧前调用：仅大窗全屏遮挡态把自家窗口级 alpha 临时置 0。
+     * 无障碍 takeScreenshot / MediaProjection 镜像都会把全屏暗色大窗一起合成进去，
+     * 模型拿到的是一整张近黑图；仅换窗口参数、不摘窗口、不动画布坐标系，取完恢复。
+     *
+     * 小窗态一律不动：小窗是用户放在游戏画面空闲区、用来实时看 AI 调用哪些工具的观察窗，
+     * AI 看和点都不管那块（空闲区没有模板、没有可点控件，框架逐帧匹配自然不命中）。
+     * 若为了看图把它透明掉，用户眼前会闪一下，反而破坏"实时看着做到哪了"的交互。
+     * 映射帧里带小窗也没关系，由模型自行忽略那块区域，不需要代码层面裁剪或隐藏。
+     * 幂等、可重入；endCapture 与 captureTransparent 配对。
      */
     public static synchronized void beginCapture() {
-        if (captureTransparent) return;
+        if (captureTransparent || !isPanelOccluding()) return;
         captureTransparent = true;
         if (panelAdded && lp != null && wm != null && panelRoot != null) {
             savedPanelAlpha = lp.alpha;
