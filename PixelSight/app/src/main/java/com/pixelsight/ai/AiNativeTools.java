@@ -57,10 +57,42 @@ public final class AiNativeTools {
             {"1008", "魔法学院", "仅显示排名"},
     };
 
+    /**
+     * 语义工具（组件/格子/出价/情报）全部属于内嵌 imagequant 框架，不是无障碍控件树。
+     * 游戏是自绘画面，不会向外暴露"格数/第几轮/价值大于"这类控件；这些名字来自
+     * Framework.Registry 从标注包加载的语义组件（绿框/蓝框），read() 裁框跑 OCR，
+     * click() 取框中心产出动作交给 ActionSink。以前把它们接到 dumpNodes 找文字，
+     * 必然"未找到组件"。
+     */
+    private static boolean isFrameworkTool(String name) {
+        if (name == null) return false;
+        switch (name) {
+            case "snapshot": case "read": case "click": case "input_text":
+            case "bid_price": case "confirm_bid": case "give_up_bid":
+            case "info_cards": case "info_decide": case "open_bid_history":
+            case "inspect_cell": case "read_grid_count": case "grid_cells":
+            case "check_intel_now": case "view_intel_history":
+                return true;
+            default: return false;
+        }
+    }
+
     public static String execute(String name, JSONObject args, AiTools.Callbacks cb) {
         JSONObject out = new JSONObject();
         try {
             if (args == null) args = new JSONObject();
+            if (isFrameworkTool(name)) {
+                // 正式包的唯一正解：进程内调 tools_server._dispatch_tool -> Framework。
+                // 引擎没起来时明确报真实原因，不再静默退化成无障碍控件树（语义完全不同，
+                // 游戏也没有这类控件），也不假装"工具可用"。
+                String py = AiPython.callTool(AiEnv.context(), name, args.toString());
+                if (py != null && pyOk(py)) return py;
+                out.put("ok", false);
+                out.put("error", "识图框架未就绪（" + AiPython.lastError()
+                        + "）；" + name + " 属于内嵌框架语义工具，不能用无障碍控件树替代。"
+                        + "请确认映射采集在跑、框架已启动，或改用 screenshot 看图自行判断");
+                return out.toString();
+            }
             if ("screen_nodes".equals(name)) return screenNodes(args);
             if ("touch".equals(name)) return touch(args);
             if ("screenshot".equals(name)) return screenshot();

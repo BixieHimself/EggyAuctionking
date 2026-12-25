@@ -47,6 +47,7 @@ public class AiTools {
     private static volatile boolean passiveRunning = false;
     private static volatile long passiveLastSeq = 0L;
     private static volatile boolean pythonBootStarted = false;
+    private static volatile boolean actionPollerRunning = false;
     /** 桥接进程启动标识（epoch），来自 /events/poll 的 epoch 字段；变化时判定桥接已重启。 */
     private static volatile String passiveEpoch = "";
     private static String bridgeBase = "";
@@ -114,6 +115,7 @@ public class AiTools {
             boot.start();
         }
         ensurePassiveEvents();
+        if (AiEnv.isFormal()) ensureActionPoller();
     }
 
     public static void setBridgeBase(String url) {
@@ -195,13 +197,13 @@ public class AiTools {
             JSONObject searchProps = new JSONObject();
             searchProps.put("query", prop("string", "联网搜索关键词，1–1000 字"));
 
-            addTool(arr, "snapshot", "读取当前游戏画面：返回当前页、可识别组件列表与状态。悬浮窗打开时会挂起。", objSchema(new String[0], pageProp));
+            addTool(arr, "snapshot", "一次读当前帧上所有可输出语义组件的情况（当前页、识别文本）；语义组件由内嵌识图框架从标注包登记，不是系统无障碍控件树。", objSchema(new String[0], pageProp));
             addTool(arr, "screenshot", "截当前屏一帧作为图片回传给模型原生看图，据图判断坐标后可再调 touch；不向对话索取截图。", objSchema(new String[0], new JSONObject()));
             // screen_nodes：无障碍语义控件树（结构化文本），与 screenshot（图片）并列，互不替代
             JSONObject nodesProps = new JSONObject();
             nodesProps.put("max_nodes", prop("integer", "最多返回的控件数，默认 60、上限 120"));
             addTool(arr, "screen_nodes",
-                    "读取当前界面无障碍控件树，返回节点数与精简节点列表（ref/类型/文字/边界/中心点/可点击）；节点 ref 可用于 touch 的 ref1/ref2 取控件中心，避免猜像素。",
+                    "读取系统无障碍控件树（ref/类型/文字/边界/中心点/可点击），ref 可用于 touch 的 ref1/ref2；游戏自绘画面通常只有少量 View，语义组件请用 read/snapshot，看图请用 screenshot。",
                     objSchema(new String[0], nodesProps));
             // read_map：读当前地图名/房间号/玩法与品质上限。先识「地图名」再查房间真值表：
             // 优先传 name（screenshot 看左上绿框文字），内嵌识图引擎可用时自动 OCR；room_id 仅作已知兜底
@@ -211,7 +213,7 @@ public class AiTools {
             addTool(arr, "read_map",
                     "读取当前地图名、房间号、玩法与该地图品质上限（六档品质上限/权重/藏品总数区间）；优先传 name（本局画面左上绿框「地图名」文字，先 screenshot 看图读出），已确认房间号可传 room_id；绝不猜房间号。",
                     objSchema(new String[0], mapProps));
-            addTool(arr, "read", "按语义名读取当前界面控件的文字（无障碍控件树），不是通用 OCR；控件树里没有该语义名时改用 screenshot 看图或 screen_nodes。", objSchema(new String[]{"name"}, nameProp));
+            addTool(arr, "read", "按语义名读内嵌识图框架登记的绿框/蓝框组件（如 格数、第几轮、价值大于）：裁下该框跑 OCR 返回文字。语义组件来自画面标注包，游戏不会向无障碍暴露这些组件；框架未就绪时改用 screenshot 看图自行判断。", objSchema(new String[]{"name"}, nameProp));
             addTool(arr, "click", "点击画面上的组件（红框/蓝框）：按语义名 name，或 screen_nodes 的 ref，或 view_id / content_desc + index；最终统一走无障碍手势点击控件中心点。", objSchema(new String[0], clickProps));
             // touch：坐标级自由触摸，语义名 click 无法命中时的兜底；坐标口径与 dispatchGesture 一致（物理像素），与 grid_cells 的格子行列不同层
             JSONObject touchProps = new JSONObject();
@@ -329,6 +331,58 @@ public class AiTools {
         }
     }
 
+    /** 只有这几类工具真正需要无障碍服务：落地手势、读系统控件树。 */
+    private static boolean needsAccessibility(String name) {
+        return "touch".equals(name) || "screen_nodes".equals(name) || "click".equals(name);
+    }
+
+    /**
+     * 启动框架动作落地线程：Framework.execute() 只把 Action 交给 ActionSink，
+     * 队列在 tools_server._actions 里（预览桥时代仅用于 /health 计数）。正式包不经 127 桥，
+     * 必须进程内消费并派发成无障碍手势，否则 click/bid_price 说"已点"但屏幕毫无反应。
+     */
+    public static void ensureActionPoller() {
+        if (actionPollerRunning) return;
+        synchronized (AiTools.class) {
+            if (actionPollerRunning) return;
+            actionPollerRunning = true;
+        }
+        Thread t = new Thread(() -> {
+            android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+            while (actionPollerRunning) {
+                try {
+                    String res = AiPython.pollActions(appContext);
+                    if (res != null) {
+                        JSONObject r = new JSONObject(res);
+                        JSONArray acts = r.optJSONArray("actions");
+                        if (acts != null) {
+                            for (int i = 0; i < acts.length(); i++) {
+                                JSONObject a = acts.optJSONObject(i);
+                                if (a == null) continue;
+                                JSONArray pt = a.optJSONArray("point");
+                                if (pt == null || pt.length() < 2) continue;
+                                final int x = pt.optInt(0), y = pt.optInt(1);
+                                final JSONObject spec = new JSONObject();
+                                spec.put("action", "tap");
+                                spec.put("x1", x); spec.put("y1", y);
+                                spec.put("duration_ms", 16L);
+                                main.post(() -> {
+                                    try {
+                                        AiAccessibilityService svc = AiAccessibilityService.get();
+                                        if (svc != null) svc.performTouchSync(spec);
+                                    } catch (Throwable ignored) {}
+                                });
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {}
+                try { Thread.sleep(300L); } catch (InterruptedException e) { break; }
+            }
+        }, "EggyAuctionking-FrameworkActions");
+        t.setDaemon(true);
+        t.start();
+    }
+
     /**
      * 执行一个工具调用。会阻塞直到可执行（悬浮窗打开时非 web_search 工具会等待界面关闭）。
      */
@@ -336,14 +390,16 @@ public class AiTools {
         if (name == null || name.trim().isEmpty()) return "{\"ok\":false,\"error\":\"缺少工具名\"}";
         if (!"web_search".equals(name)) {
             Context ctx = appContext;
-            boolean accessibility = AiPermissions.hasAccessibility(ctx);
             if (AiEnv.isFormal()) {
-                // 正式包工具全部走应用内原生实现（无障碍控件树/手势/截屏/输入），只需无障碍权限
-                if (!accessibility) {
+                // 语义工具（read/格数/情报/出价）走内嵌 Python 框架，只需要映射帧源与框架；
+                // 只有真正要落地手势或读无障碍控件树的工具才要求无障碍服务。
+                // 以前所有工具一律卡无障碍，等于把框架的语义能力也一起锁死。
+                if (needsAccessibility(name) && !AiPermissions.hasAccessibility(ctx)) {
                     return "{\"ok\":false,\"error\":\"工具未执行：无障碍服务未开启或未连接。请在 AI 权限页点『无障碍服务』，在系统设置里打开 EggyAuctionking 开关；返回应用后会自动重检，无需重启。\"}";
                 }
             } else {
                 boolean capture = AiPermissions.hasScreenCapture(ctx);
+                boolean accessibility = AiPermissions.hasAccessibility(ctx);
                 if (!capture || !accessibility) {
                     String missing = !capture && !accessibility ? "屏幕录制和无障碍" : !capture ? "屏幕录制" : "无障碍";
                     return "{\"ok\":false,\"error\":\"工具未执行：未获得" + missing + "权限。请先在 AI 接入页授权后再试。\"}";

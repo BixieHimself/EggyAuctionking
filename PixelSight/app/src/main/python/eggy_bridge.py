@@ -7,6 +7,7 @@ Java 侧 AiPython 通过反射拿到本模块，调用：
   push_frame_jpeg_b64(b64)     接收录屏服务送来的 base64 JPEG 帧，返回 JSON 字符串
   push_frame_jpeg(data)         兼容 bytes/base64 字符串的推帧入口
   poll_events(after_seq)        拉取被动事件（情报卡 / 对局起止 / 自动查询），返回 JSON 字符串
+  poll_actions()                消费式取出框架动作队列（点击/输入指令），供 Java 落地成手势
   status()                      探活
 """
 from __future__ import annotations
@@ -115,6 +116,21 @@ def poll_events(after_seq=0):
         # 被动事件必须能随时推给 AI，不能被逐帧匹配阻塞。
         res = _ts._poll_events(after)
         return _dumps(res)
+    except Exception as exc:
+        return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})
+
+
+def poll_actions():
+    """消费式取出 _ts._actions（Framework 的 ActionSink 落地队列），交给 Android 侧执行。
+
+    Framework.execute() 只把 Action 递给 sink，不会自己点屏幕；预览桥时代这部分动作
+    也只用于 /health 计数，正式包必须进程内取走并派发成无障碍手势，否则"点组件"是空的。
+    """
+    try:
+        with _LOCK:
+            rows = list(_ts._actions)
+            del _ts._actions[:]
+        return _dumps({"ok": True, "actions": rows})
     except Exception as exc:
         return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})
 

@@ -57,7 +57,12 @@ public final class AiPython {
 
                 Class<?> pythonCls = Class.forName("com.chaquo.python.Python");
                 Class<?> platformCls = Class.forName("com.chaquo.python.android.AndroidPlatform");
-                Class<?> platformBase = Class.forName("com.chaquo.python.Platform");
+                // Chaquopy 16+ 的 Platform 是 Python 的嵌套类 Python.Platform
+                // （二进制名 com.chaquo.python.Python$Platform），不是顶层 com.chaquo.python.Platform。
+                // 以前写顶层名，Class.forName 直接抛 ClassNotFoundException，整个内嵌 Python
+                // 引擎从未启动过：识图工具、被动事件、语义组件读取全部失效，AI 等于瞎子。
+                // 用 AndroidPlatform 的父类拿签名最稳，不受 Chaquopy 版本类名调整影响。
+                Class<?> platformBase = platformCls.getSuperclass();
                 Object platform = platformCls.getConstructor(Context.class).newInstance(app);
 
                 boolean started = false;
@@ -131,6 +136,17 @@ public final class AiPython {
         ensureStarted(ctx);
         if (!available) return null;
         return call("call_tool", name, argsJson == null ? "{}" : argsJson);
+    }
+
+    /**
+     * 消费内嵌框架的动作队列（fw.click / input_text / bid_price 等经 ActionSink 入队），
+     * 返回 JSON 数组字符串。正式包不经 127 桥，必须进程内取走并派发成无障碍手势，
+     * 否则框架说"已点"但设备什么都没发生。
+     */
+    public static String pollActions(Context ctx) {
+        ensureStarted(ctx);
+        if (!available) return null;
+        return call("poll_actions");
     }
 
     /** 拉取被动事件；不可用时返回 null。 */

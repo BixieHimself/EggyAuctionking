@@ -468,6 +468,20 @@ public final class OverlayWindow {
      * updateViewLayout；不动窗口宽高、不动画布平移、不改绘制矩形。内容随窗口整体移动，
      * 坐标系唯一，不存在"窗口移动 + 画布反向平移"两套补偿，跟手且不飘。
      */
+    /**
+     * 小窗窗口边界统一钳制：宽高不得超出当前屏幕，位置保证完整可见。
+     * 以前只钳 x/y 不钳 width/height：旋转或特定宽高比下 drawRect 用旧画布尺寸算出
+     * nw>screenW / nh>screenH，窗口右边一整条与下边一整条被系统裁掉，就是
+     * "右上到右下、左下到右下被裁"。宽高收进屏幕后窗口边界永远在屏内。
+     */
+    private static int[] clampMiniBounds(int nx, int ny, int nw, int nh) {
+        nw = Math.max(1, Math.min(nw, screenW));
+        nh = Math.max(1, Math.min(nh, screenH));
+        nx = Math.max(0, Math.min(nx, Math.max(0, screenW - nw)));
+        ny = Math.max(0, Math.min(ny, Math.max(0, screenH - nh)));
+        return new int[]{nx, ny, nw, nh};
+    }
+
     public static synchronized void movePanel(float dx, float dy) {
         if (!panelAdded || lp == null || wm == null || panelRoot == null) return;
         if (!ClickGuiView.isMiniMode() || drawRect.isEmpty()) return;
@@ -477,14 +491,13 @@ public final class OverlayWindow {
         int h = lp.height > 0 ? lp.height : Math.max(1, Math.round(drawRect.height()));
         int nx = Math.round(drawRect.left + dragOffsetX);
         int ny = Math.round(drawRect.top + dragOffsetY);
-        // 完整可见：允许 1/3 出屏时，特定宽高比/位置下窗口下部会被屏幕裁掉（小窗下半部分消失）
-        nx = Math.max(0, Math.min(nx, Math.max(0, screenW - w)));
-        ny = Math.max(0, Math.min(ny, Math.max(0, screenH - h)));
+        int[] b = clampMiniBounds(nx, ny, w, h);
+        nx = b[0]; ny = b[1]; w = b[2]; h = b[3];
         // 钳制结果回写 offset，避免下次 applyBoundsNow 把窗口拉回未钳制的位置
         dragOffsetX = nx - drawRect.left;
         dragOffsetY = ny - drawRect.top;
-        if (lp.x != nx || lp.y != ny) {
-            lp.x = nx; lp.y = ny;
+        if (lp.x != nx || lp.y != ny || lp.width != w || lp.height != h) {
+            lp.x = nx; lp.y = ny; lp.width = w; lp.height = h;
             try { wm.updateViewLayout(panelRoot, lp); } catch (Throwable ignored) {}
         }
     }
@@ -504,10 +517,9 @@ public final class OverlayWindow {
         int nh = Math.max(1, Math.round(r.height()));
         int nx = Math.round(r.left + dragOffsetX);
         int ny = Math.round(r.top + dragOffsetY);
-        // 边界钳制与 movePanel 同口径：小窗完整可见，绝不允许下部被屏幕裁掉。
-        // 只在贴边时生效，常规缩放下 nx/ny 恒定，左上角彻底锁死。
-        nx = Math.max(0, Math.min(nx, Math.max(0, screenW - nw)));
-        ny = Math.max(0, Math.min(ny, Math.max(0, screenH - nh)));
+        // 与 movePanel 同口径：宽高也收进屏幕，杜绝右边/下边被系统裁掉
+        int[] b = clampMiniBounds(nx, ny, nw, nh);
+        nx = b[0]; ny = b[1]; nw = b[2]; nh = b[3];
         dragOffsetX = nx - r.left;
         dragOffsetY = ny - r.top;
         float ntx = -r.left, nty = -r.top;
@@ -603,9 +615,10 @@ public final class OverlayWindow {
         int flags = panelFlags(mini);
         float alpha = captureAlpha();
         if (mini) {
-            // 小窗完整可见：绘制矩形若超出当前屏幕（旋转后旧坐标系），钳到屏幕内
-            nx = Math.max(0, Math.min(nx, Math.max(0, screenW - nw)));
-            ny = Math.max(0, Math.min(ny, Math.max(0, screenH - nh)));
+            // 画布尺寸必须与当前屏幕一致，否则 drawRect 用旧画布尺寸算出超屏宽高
+            syncCanvasSize();
+            int[] b = clampMiniBounds(nx, ny, nw, nh);
+            nx = b[0]; ny = b[1]; nw = b[2]; nh = b[3];
         }
         // 只有窗口参数真的变化才 updateViewLayout：拖动时逐帧全量 relayout 会打断触摸
         // 序列、造成小窗乱飘。画布平移是 View 属性，同帧一起改，保持坐标系一致。
