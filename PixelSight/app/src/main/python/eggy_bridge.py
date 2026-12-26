@@ -31,6 +31,34 @@ def _dumps(obj):
     return json.dumps(obj, ensure_ascii=False, default=str)
 
 
+def _ensure_assets(archive_path):
+    """保证 imagequant 包内的 assets 是真实文件。
+
+    Chaquopy 的 extractPackages 通常已把整个包解压；但部分版本/构建下只有 .py
+    落到真实文件系统，gameplay.py 等模块在 import 时就要 open('assets/gameplay/...')，
+    会直接 FileNotFoundError 让框架起不来。素材包里带了全套 assets，这里补解压一次。
+    """
+    try:
+        import imagequant
+        base = os.path.dirname(os.path.abspath(imagequant.__file__))
+        target = os.path.join(base, "assets")
+        probe = os.path.join(target, "gameplay", "枚举与转移表_还原.md")
+        if os.path.isfile(probe):
+            return True
+        import zipfile
+        os.makedirs(target, exist_ok=True)
+        with zipfile.ZipFile(str(archive_path)) as z:
+            for n in z.namelist():
+                if n.startswith("imagequant/assets/") and not n.endswith("/"):
+                    out = os.path.join(target, n[len("imagequant/assets/"):])
+                    os.makedirs(os.path.dirname(out), exist_ok=True)
+                    with open(out, "wb") as f:
+                        f.write(z.read(n))
+        return os.path.isfile(probe)
+    except Exception as exc:
+        return "%s: %s" % (type(exc).__name__, exc)
+
+
 def configure(archive_path=None):
     """初始化素材包路径。archive_path 由 Java 侧从 APK assets 复制到私有目录。"""
     global _CONFIGURED
@@ -39,14 +67,21 @@ def configure(archive_path=None):
             p = str(archive_path)
             if os.path.isfile(p):
                 os.environ["IMAGEQUANT_ARCHIVE"] = p
+                # 显式注入真实文件路径：tools_server._find_archive 不再靠 __file__
+                # 去 listdir Chaquopy 的 AssetFinder 虚拟目录（那里会抛 FileNotFoundError）。
+                _ts.IMAGEQUANT_ARCHIVE = p
+        assets_ok = _ensure_assets(p) if (archive_path and os.path.isfile(str(archive_path))) else "no archive"
         with _LOCK:
             try:
                 _ts._load_fw()
             except Exception as exc:
-                return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})
+                return _dumps({"ok": False,
+                               "error": "%s: %s" % (type(exc).__name__, exc),
+                               "trace": traceback.format_exc()[-800:]})
         _CONFIGURED = True
         return _dumps({"ok": True, "archive": os.environ.get("IMAGEQUANT_ARCHIVE", ""),
-                       "loaded": _ts._fw is not None, "error": _ts._fw_error})
+                       "loaded": _ts._fw is not None, "error": _ts._fw_error,
+                       "assets": assets_ok})
     except Exception as exc:
         return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})
 

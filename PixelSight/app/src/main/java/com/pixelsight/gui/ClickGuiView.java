@@ -1051,7 +1051,10 @@ public class ClickGuiView extends View {
         // 左上锚点钳制刻意用最小尺寸作基准（避免缩放时左缘随宽度跑、左右同时增长抖动），
         // 但 tw/th 可以远大于 MINI_MIN_W/H，于是 tl+tw / tt+th 会超出画布：
         // 特定比例下窗口右边一整条、下边一整条被屏幕裁掉（右上到右下、左下到右下）。
-        // 这里只收右/下边，不回头改 left/top，缩放补偿逻辑完全不动。
+        // 这里把宽高按左上锚点之后的剩余空间收窄（不回头改 left/top），
+        // 返回的矩形天然完整落在画布内，缩放补偿逻辑完全不动。
+        tw = Math.min(tw, Math.max(MINI_MIN_W, viewW - 8f - tl));
+        th = Math.min(th, Math.max(MINI_MIN_H, viewH - 8f - tt));
         RectF r = new RectF(tl, tt, tl + tw, tt + th);
         r.left = Math.max(8f, r.left);
         r.top = Math.max(8f, r.top);
@@ -5360,8 +5363,19 @@ public class ClickGuiView extends View {
                     // offX 必须反向抵消（+= 新宽 − 旧宽），左上角才真正钉死。
                     // 增量取 getRawX/getRawY，与拖动同一坐标系；窗口参数变化不再回灌到下一帧。
                     float rawX = event.getRawX(), rawY = event.getRawY();
-                    float newW = Math.max(MINI_MIN_W, Math.min(getWidth() - 60f, miniStartW + (rawX - miniResDx)));
-                    float newH = Math.max(MINI_MIN_H, Math.min(getHeight() - 60f, miniStartH + (rawY - miniResDy)));
+                    // 缩放上限按「当前左缘锚点之后的剩余空间」算，与 computeMiniRect 同口径。
+                    // 只按 viewW-60 钳制时，左缘离左边很远的特定比例下 tl+tw 会超出画布，
+                    // 窗口右边被系统裁掉；同时 miniW/H 状态与真实矩形脱节会引发抖动。
+                    float tlNow = getWidth() - miniW - 40f + miniOffX;
+                    float ttNow = getHeight() - miniH - 60f + miniOffY;
+                    tlNow = Math.max(8f, Math.min(getWidth() - MINI_MIN_W - 8f, tlNow));
+                    ttNow = Math.max(8f, Math.min(getHeight() - MINI_MIN_H - 8f, ttNow));
+                    float maxW = Math.max(MINI_MIN_W, getWidth() - 8f - tlNow);
+                    float maxH = Math.max(MINI_MIN_H, getHeight() - 8f - ttNow);
+                    float newW = Math.max(MINI_MIN_W, Math.min(Math.min(getWidth() - 60f, maxW),
+                            miniStartW + (rawX - miniResDx)));
+                    float newH = Math.max(MINI_MIN_H, Math.min(Math.min(getHeight() - 60f, maxH),
+                            miniStartH + (rawY - miniResDy)));
                     miniOffX += newW - miniW;
                     miniOffY += newH - miniH;
                     miniW = newW;

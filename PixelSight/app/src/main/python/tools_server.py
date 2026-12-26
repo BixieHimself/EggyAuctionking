@@ -96,25 +96,35 @@ _NODES_MAX = 120            # 注册表单次收录节点上限（与 max_nodes 
 _NODES_RESULT_MAX = 32      # 结果表上限，超限裁剪最旧
 
 
+# 正式包由 eggy_bridge.configure 显式注入真实素材包路径（Java 已从 APK assets 复制到 filesDir）。
+# 绝不能再按 __file__ 推导 ROOT/TOOLS_DIR 去 listdir：Chaquopy 的 AssetFinder 是虚拟
+# 文件系统，os.path.isdir 与 os.listdir 行为不一致，会在 .../chaquopy/AssetFinder/tools
+# 抛 FileNotFoundError，导致 _load_fw 直接失败、整个内嵌框架起不来。
+IMAGEQUANT_ARCHIVE = None
+
+
 def _find_archive():
     env = os.environ.get("IMAGEQUANT_ARCHIVE", "").strip()
-    if env and os.path.exists(env):
+    if env and os.path.isfile(env):
         return env
+    if IMAGEQUANT_ARCHIVE and os.path.isfile(IMAGEQUANT_ARCHIVE):
+        return IMAGEQUANT_ARCHIVE
+    # 仅预览桥兼容：目录必须真实可列，任何 OSError 直接跳过，不让装载链断在这。
     cands = []
-    for d in (UPLOADS_DIR, TOOLS_DIR, ROOT):
-        if not os.path.isdir(d):
-            continue
-        for name in os.listdir(d):
-            low = name.lower()
-            if "imagequant_正式" in name:
+    for d in (UPLOADS_DIR, TOOLS_DIR):
+        try:
+            if not os.path.isdir(d):
                 continue
-            if low.endswith((".ppt", ".pptx", ".zip")) or "图片量化" in name:
-                p = os.path.join(d, name)
-                try:
+            for name in os.listdir(d):
+                low = name.lower()
+                if "imagequant_正式" in name:
+                    continue
+                if low.endswith((".ppt", ".pptx", ".zip")) or "图片量化" in name:
+                    p = os.path.join(d, name)
                     if os.path.isfile(p) and os.path.getsize(p) > 0:
                         cands.append(p)
-                except OSError:
-                    pass
+        except OSError:
+            continue
     return cands[0] if cands else None
 
 
@@ -160,7 +170,11 @@ def _load_fw():
             _fw_error = None
             return _fw
         except Exception as exc:
-            _fw_error = f"{type(exc).__name__}: {exc}"
+            # 带上抛出点的文件与行号：以前只有 "FileNotFoundError: 某目录"，
+            # 真机上根本看不出是哪一步，只能靠猜。
+            frames = traceback.format_exc().strip().splitlines()
+            where = next((f.strip() for f in reversed(frames) if f.strip().startswith("File ")), "")
+            _fw_error = f"{type(exc).__name__}: {exc}" + (f" | {where}" if where else "")
             raise RuntimeError("imagequant 尚未就绪：" + _fw_error)
 
 
