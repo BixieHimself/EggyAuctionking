@@ -25,6 +25,7 @@ _LOCK = threading.RLock()
 # 会长期拿不到锁 —— 表现为"框架在跑但 AI 永远调不动工具、被动事件永远推不出去"。
 _FRAME_LOCK = threading.RLock()
 _CONFIGURED = False
+_OCR_BACKEND = None
 
 
 def _dumps(obj):
@@ -59,6 +60,41 @@ def _ensure_assets(archive_path):
         return "%s: %s" % (type(exc).__name__, exc)
 
 
+class _JavaOcrBackend:
+    """OCREngine.set_backend 用的 .read(ndarray)->str 适配器。
+
+    框架 _read_text 给的是组件框裁下来的 RGB ndarray；这里编码成 PNG base64 交给
+    Java 侧 ML Kit 中文识别。用 base64 字符串而不是 byte[]，避开 Chaquopy 对
+    Java 数组的转换差异（与 push_frame_jpeg_b64 同一口径）。
+    """
+
+    def read(self, crop_rgb):
+        if crop_rgb is None or getattr(crop_rgb, "size", 0) == 0:
+            return ""
+        import base64 as _b64
+        import io
+        from PIL import Image
+        from com.pixelsight.ai import AiNativeOcr
+        buf = io.BytesIO()
+        Image.fromarray(crop_rgb).save(buf, format="PNG")
+        payload = _b64.b64encode(buf.getvalue()).decode("ascii")
+        return str(AiNativeOcr.readBase64(payload))
+
+
+def install_ocr():
+    """把 OCR 本体挂到框架。返回后端名或错误串，不抛异常拖垮 configure。"""
+    global _OCR_BACKEND
+    try:
+        if _ts._fw is None:
+            return "framework not loaded"
+        if _OCR_BACKEND is None:
+            _OCR_BACKEND = _JavaOcrBackend()
+        _ts._fw.ocr.set_backend(_OCR_BACKEND)
+        return "mlkit-text-recognition-chinese"
+    except Exception as exc:
+        return "%s: %s" % (type(exc).__name__, exc)
+
+
 def configure(archive_path=None):
     """初始化素材包路径。archive_path 由 Java 侧从 APK assets 复制到私有目录。"""
     global _CONFIGURED
@@ -78,10 +114,12 @@ def configure(archive_path=None):
                 return _dumps({"ok": False,
                                "error": "%s: %s" % (type(exc).__name__, exc),
                                "trace": traceback.format_exc()[-800:]})
+        # 框架装载成功后挂上 OCR 本体，read / read_map 裁框识字才不是空喊
+        ocr = install_ocr()
         _CONFIGURED = True
         return _dumps({"ok": True, "archive": os.environ.get("IMAGEQUANT_ARCHIVE", ""),
                        "loaded": _ts._fw is not None, "error": _ts._fw_error,
-                       "assets": assets_ok})
+                       "assets": assets_ok, "ocr": ocr})
     except Exception as exc:
         return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})
 
@@ -175,6 +213,7 @@ def status():
         with _LOCK:
             st = _ts._status()
         st["configured"] = _CONFIGURED
+        st["ocr"] = "mlkit-text-recognition-chinese" if _OCR_BACKEND is not None else None
         return _dumps(st)
     except Exception as exc:
         return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})

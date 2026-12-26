@@ -64,6 +64,14 @@ android {
     }
 }
 
+dependencies {
+    // OCR 本体：ML Kit 文本识别 v2 中文（bundled，模型随 APK 静态链接，不依赖 Google Play 服务、
+    // 不需要首次联网下载）。Python 侧 imagequant.OCREngine 通过 set_backend 注入这个后端，
+    // read / read_map 等裁框识字才真正可用。纯 ONNXRuntime Python wheel 没有 Android 版，
+    // Chaquopy 官方原生包仓库也没有 onnxruntime，所以走框架预留的 backend 扩展点。
+    implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
+}
+
 chaquopy {
     defaultConfig {
         version = '3.10'
