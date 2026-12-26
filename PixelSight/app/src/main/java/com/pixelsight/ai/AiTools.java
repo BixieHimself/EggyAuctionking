@@ -333,7 +333,17 @@ public class AiTools {
 
     /** 只有这几类工具真正需要无障碍服务：落地手势、读系统控件树。 */
     private static boolean needsAccessibility(String name) {
-        return "touch".equals(name) || "screen_nodes".equals(name) || "click".equals(name);
+        // 会落地成无障碍手势的工具（含框架产动作的语义工具）都要求无障碍服务；
+        // 只读类（read/snapshot/格子/情报/地图）只需要内嵌框架与映射帧源。
+        if (name == null) return false;
+        switch (name) {
+            case "touch": case "screen_nodes": case "click": case "input_text":
+            case "bid_price": case "confirm_bid": case "give_up_bid":
+            case "info_decide": case "open_bid_history": case "inspect_cell":
+                return true;
+            default:
+                return false;
+        }
     }
 
     /**
@@ -348,7 +358,6 @@ public class AiTools {
             actionPollerRunning = true;
         }
         Thread t = new Thread(() -> {
-            android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
             while (actionPollerRunning) {
                 try {
                     String res = AiPython.pollActions(appContext);
@@ -361,22 +370,31 @@ public class AiTools {
                                 if (a == null) continue;
                                 JSONArray pt = a.optJSONArray("point");
                                 if (pt == null || pt.length() < 2) continue;
-                                final int x = pt.optInt(0), y = pt.optInt(1);
-                                final JSONObject spec = new JSONObject();
-                                spec.put("action", "tap");
-                                spec.put("x1", x); spec.put("y1", y);
-                                spec.put("duration_ms", 16L);
-                                main.post(() -> {
-                                    try {
-                                        AiAccessibilityService svc = AiAccessibilityService.get();
-                                        if (svc != null) svc.performTouchSync(spec);
-                                    } catch (Throwable ignored) {}
-                                });
+                                int x = pt.optInt(0), y = pt.optInt(1);
+                                AiAccessibilityService svc = AiAccessibilityService.get();
+                                if (svc == null) continue;   // 无障碍未连：动作丢弃，不假装落地
+                                String text = a.optString("text", "");
+                                if ("input".equals(a.optString("type", "")) && !text.isEmpty()) {
+                                    // 框架 input_text 动作带文字；只 tap 会让"输入"变成点一下
+                                    svc.performInputText(x, y, text);
+                                } else {
+                                    JSONObject spec = new JSONObject();
+                                    spec.put("action", "tap");
+                                    spec.put("x1", x); spec.put("y1", y);
+                                    spec.put("duration_ms", 16L);
+                                    // 必须在本后台线程顺序执行：performTouchSync 用 CountDownLatch
+                                    // 等 dispatchGesture 回调（回调排在主线程 Handler）。以前 main.post
+                                    // 到主线程再阻塞等待，等于主线程自己等自己 → 每个动作超时 1.5s、
+                                    // 连续动作直接 ANR/界面抖动，且手势全部返回失败。
+                                    svc.performTouchSync(spec);
+                                }
+                                // 连点之间给游戏一帧响应，bid_price 拆多个数字键时尤其需要
+                                try { Thread.sleep(60L); } catch (InterruptedException e) { break; }
                             }
                         }
                     }
                 } catch (Throwable ignored) {}
-                try { Thread.sleep(300L); } catch (InterruptedException e) { break; }
+                try { Thread.sleep(120L); } catch (InterruptedException e) { break; }
             }
         }, "EggyAuctionking-FrameworkActions");
         t.setDaemon(true);

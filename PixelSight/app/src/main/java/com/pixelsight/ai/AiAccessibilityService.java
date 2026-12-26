@@ -460,6 +460,35 @@ public class AiAccessibilityService extends AccessibilityService {
         }
     }
 
+    /**
+     * 框架 input_text 动作落地：先按 point 点一下拿到输入焦点，再对焦点节点 SET_TEXT。
+     * 与 performTouchSync 同口径（自家 overlay 窗口在手势期让出触摸），全文在后台线程调用。
+     * 游戏自绘画面通常没有无障碍输入焦点节点：这种情况下返回 false，由调用方如实处理，
+     * 不伪造"已输入"；数字键盘/出价走框架的按键点击动作，不依赖本方法。
+     */
+    public boolean performInputText(int x, int y, String text) {
+        if (text == null || text.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false;
+        try {
+            JSONObject spec = new JSONObject();
+            spec.put("action", "tap");
+            spec.put("x1", x); spec.put("y1", y);
+            spec.put("duration_ms", 16L);
+            if (!performTouchSync(spec)) return false;
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null || isOwnPackage(String.valueOf(root.getPackageName()))) {
+                root = targetWindowRoot();
+            }
+            if (root == null) return false;
+            AccessibilityNodeInfo focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+            if (focused == null) return false;
+            android.os.Bundle b = new android.os.Bundle();
+            b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+            return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public JSONObject takeScreenshotSync() {
         return takeScreenshotSync(false);
     }

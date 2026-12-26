@@ -71,9 +71,44 @@ public final class AiNativeTools {
             case "bid_price": case "confirm_bid": case "give_up_bid":
             case "info_cards": case "info_decide": case "open_bid_history":
             case "inspect_cell": case "read_grid_count": case "grid_cells":
-            case "check_intel_now": case "view_intel_history":
+            case "check_intel_now":
                 return true;
             default: return false;
+        }
+    }
+
+    /**
+     * 调内嵌框架并解包 _dispatch_tool 的包装层：{"ok":true,"tool":..,"result":{...}}。
+     * 以前直接把包装层丢给 AI：内层 ok=false / error 被外层 ok=true 掩盖，
+     * isErrorResult 判成成功、AI 以为读到了内容；模型还得自己拆一层 result。
+     * 这里统一返回内层真实结果，并保证根上有 ok 字段。
+     */
+    private static String frameworkTool(String name, JSONObject args) {
+        String py = AiPython.callTool(AiEnv.context(), name, args == null ? "{}" : args.toString());
+        if (py == null) return null;
+        try {
+            JSONObject root = new JSONObject(py);
+            if (!root.optBoolean("ok", false)) {
+                JSONObject e = new JSONObject();
+                e.put("ok", false);
+                e.put("error", root.optString("error", "识图框架工具执行失败"));
+                return e.toString();
+            }
+            JSONObject r = root.optJSONObject("result");
+            if (r == null) {
+                Object v = root.opt("result");
+                JSONObject wrap = new JSONObject();
+                wrap.put("ok", true);
+                wrap.put("result", v == null ? "" : v);
+                return wrap.toString();
+            }
+            if (!r.has("ok")) {
+                String innerErr = r.optString("error", "");
+                r.put("ok", innerErr.isEmpty());
+            }
+            return r.toString();
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 
@@ -85,8 +120,9 @@ public final class AiNativeTools {
                 // 正式包的唯一正解：进程内调 tools_server._dispatch_tool -> Framework。
                 // 引擎没起来时明确报真实原因，不再静默退化成无障碍控件树（语义完全不同，
                 // 游戏也没有这类控件），也不假装"工具可用"。
-                String py = AiPython.callTool(AiEnv.context(), name, args.toString());
+                String py = frameworkTool(name, args);
                 if (py != null && pyOk(py)) return py;
+                if (py != null) return py;   // 框架内层真实失败，原样交给 AI，不伪装成"未就绪"
                 out.put("ok", false);
                 out.put("error", "识图框架未就绪（" + AiPython.lastError()
                         + "）；" + name + " 属于内嵌框架语义工具，不能用无障碍控件树替代。"
@@ -106,7 +142,7 @@ public final class AiNativeTools {
             if ("info_decide".equals(name)) return infoDecide(args);
             if ("bid_price".equals(name)) return bidPrice(args);
             if ("view_intel_history".equals(name)) {
-                String py = AiPython.callTool(AiEnv.context(), name, args.toString());
+                String py = frameworkTool(name, args);
                 if (py != null && pyOk(py)) return py;
                 return viewIntelHistory();   // 引擎没就绪时直接读本地记录，不让 AI 卡在重试
             }
@@ -116,8 +152,9 @@ public final class AiNativeTools {
             if ("web_search".equals(name)) return webSearch(args);
             if ("inspect_cell".equals(name) || "read_grid_count".equals(name) || "grid_cells".equals(name)
                     || "check_intel_now".equals(name) || "info_cards".equals(name)) {
-                String py = AiPython.callTool(AiEnv.context(), name, args.toString());
+                String py = frameworkTool(name, args);
                 if (py != null && pyOk(py)) return py;
+                if (py != null) return py;
                 out.put("ok", false);
                 out.put("error", "识图引擎未就绪（" + AiPython.lastError()
                         + "），不要重复调用此工具；改用 screenshot 看图、screen_nodes 读控件，或 view_intel_history 查本地记录，再自行判断");
@@ -834,7 +871,7 @@ public final class AiNativeTools {
         Context ctx = AiEnv.context();
         if (ctx != null) {
             try {
-                String py = AiPython.callTool(ctx, "read_map", args.toString());
+                String py = frameworkTool("read_map", args);
                 // 引擎"启动了但工具失败"时不能把 ok=false 直接丢给 AI，否则会一直重试；
                 // 继续走下面的 Java 侧降级（name / room_id 查静态真值表）。
                 if (py != null && pyOk(py)) return py;

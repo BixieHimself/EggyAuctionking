@@ -1048,7 +1048,16 @@ public class ClickGuiView extends View {
         // 固定用最小尺寸作基准，窗口越界由 OverlayWindow 按 Operit 口径钳制 lp.x/y。
         tl = Math.max(8f, Math.min(viewW - MINI_MIN_W - 8f, tl));
         tt = Math.max(8f, Math.min(viewH - MINI_MIN_H - 8f, tt));
-        return new RectF(tl, tt, tl + tw, tt + th);
+        // 左上锚点钳制刻意用最小尺寸作基准（避免缩放时左缘随宽度跑、左右同时增长抖动），
+        // 但 tw/th 可以远大于 MINI_MIN_W/H，于是 tl+tw / tt+th 会超出画布：
+        // 特定比例下窗口右边一整条、下边一整条被屏幕裁掉（右上到右下、左下到右下）。
+        // 这里只收右/下边，不回头改 left/top，缩放补偿逻辑完全不动。
+        RectF r = new RectF(tl, tt, tl + tw, tt + th);
+        r.left = Math.max(8f, r.left);
+        r.top = Math.max(8f, r.top);
+        r.right = Math.min(r.right, viewW - 8f);
+        r.bottom = Math.min(r.bottom, viewH - 8f);
+        return r;
     }
 
     /** 把小窗矩形/退出状态主动推给悬浮窗，不依赖 onDraw 时序。 */

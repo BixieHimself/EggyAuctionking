@@ -29,6 +29,10 @@ public final class AiPython {
     private static final Object LOCK = new Object();
     private static boolean initializing = false;
     private static boolean available = false;
+    /** 启动失败后给一段冷却：否则 pollActions(120ms)/pollEvents(250ms)/逐帧 pushFrame
+     *  每次都会重跑 Chaquopy 启动与素材包解压，手机发烫且日志刷屏。 */
+    private static long lastFailedAt = 0L;
+    private static final long RETRY_COOLDOWN_MS = 5000L;
     private static String lastError = "";
     private static Object bridgeModule;
     private static Method callAttr;
@@ -46,6 +50,7 @@ public final class AiPython {
         if (available) return;
         synchronized (LOCK) {
             if (available || initializing) return;
+            if (System.currentTimeMillis() - lastFailedAt < RETRY_COOLDOWN_MS) return;
             initializing = true;
             try {
                 if (ctx == null) ctx = AiEnv.context();
@@ -105,6 +110,7 @@ public final class AiPython {
                 lastError = t.getClass().getSimpleName() + ": " + String.valueOf(t.getMessage());
                 Log.w(TAG, "embedded python unavailable: " + lastError);
             } finally {
+                if (!available) lastFailedAt = System.currentTimeMillis();
                 initializing = false;
             }
         }
