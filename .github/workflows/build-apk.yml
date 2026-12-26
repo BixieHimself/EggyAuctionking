@@ -58,7 +58,26 @@ jobs:
       - name: Build release APK (Gradle + Chaquopy embedded Python)
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon assembleRelease
+          set -o pipefail
+          ./gradlew --no-daemon assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Report build log on failure
+        if: failure()
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          LOG="$RUNNER_TEMP/build.log"
+          test -f "$LOG" || exit 0
+          tail -n 250 "$LOG" > "$RUNNER_TEMP/ci-log.txt"
+          git config user.email "ci@local"
+          git config user.name "ci"
+          git checkout -B ci-logs
+          mkdir -p .ci
+          cp "$RUNNER_TEMP/ci-log.txt" .ci/build-log.txt
+          git add -f .ci/build-log.txt
+          git commit -m "ci log $(date -u +%s)" || exit 0
+          git push -f origin ci-logs || true
 
       - name: Collect APK
         run: |
