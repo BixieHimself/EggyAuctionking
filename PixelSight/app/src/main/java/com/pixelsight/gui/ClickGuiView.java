@@ -4441,6 +4441,7 @@ public class ClickGuiView extends View {
             md.append("# ").append(title).append("\n\n");
             md.append(t("Exported at: ", "导出时间: ")).append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(new java.util.Date())).append("\n\n");
             for (AIChatStore.Msg m : s.messages) {
+                if (m.isHidden()) continue;   // 系统注入上下文/被动事件不导出成「我」或「错误」
                 String role = "user".equals(m.role) ? t("You", "我") : ("assistant".equals(m.role) ? "AI" : t("Error", "错误"));
                 md.append("**").append(role).append("**: ").append(m.content == null ? "" : m.content.replace("\n", "  \n")).append("\n\n");
             }
@@ -4610,6 +4611,7 @@ public class ClickGuiView extends View {
             media.put(new JSONObject().put("type", "image_url")
                     .put("image_url", new JSONObject().put("url", "data:" + mime + ";base64," + b64)));
             AIChatStore.Msg img = new AIChatStore.Msg("user", SHOT_PROMPT);
+            img.injected = true;   // 系统自动注入的截图上下文，不是用户发言，渲染层跳过
             img.transientMedia = media;
             session.messages.add(img);
         } catch (Throwable ignored) {
@@ -4622,6 +4624,9 @@ public class ClickGuiView extends View {
         history.add(new AIConfig.ChatMessage("system", AiPrompt.systemPrompt()));
         for (AIChatStore.Msg m : session.messages) {
             if ("user".equals(m.role)) {
+                // 落盘回放的截图注入消息没有 transientMedia（图片不落盘），
+                // 只剩「当前屏快照（附图）」这句无图提示，不能再当事实注入给模型。
+                if (m.injected && m.transientMedia == null) continue;
                 AIConfig.ChatMessage um = new AIConfig.ChatMessage("user", m.content);
                 // 截图等图片上下文：transientMedia 非 null 时作为 content 原样（数组）发给模型
                 if (m.transientMedia != null) um.contentObj = m.transientMedia;

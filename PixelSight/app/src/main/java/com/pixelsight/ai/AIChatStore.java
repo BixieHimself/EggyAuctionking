@@ -36,6 +36,13 @@ public class AIChatStore {
         /** 当前正在按服务端流式增量写入的回复草稿（只存在于内存）。 */
         public transient boolean streaming;
         /**
+         * 框架/系统自动注入的上下文（截图图片消息、被动事件、后台任务通知等），
+         * 不是用户发言。发给模型时仍按 user 角色注入历史（多数 OpenAI 兼容接口不接受
+         * 中间 system 消息），但 UI 渲染、会话列表预览、导出一律跳过，
+         * 不能画成靠右的用户气泡或标成「我」。
+         */
+        public boolean injected;
+        /**
          * 截图等图片上下文（不落盘）：screenshot 工具结果写回时赋值为
          * org.json.JSONArray，形态 [{"type":"text","text":"..."},
          * {"type":"image_url","image_url":{"url":"data:image/jpeg;base64,..."}}]，
@@ -50,6 +57,7 @@ public class AIChatStore {
 
         public boolean isTool() { return "tool".equals(role); }
         public boolean isHidden() {
+            if (injected) return true;
             if ("monitor".equals(role)) return true;
             if ("assistant".equals(role) && (content == null || content.trim().isEmpty()) && toolCallsJson != null) return true;
             return "assistant_tool".equals(role);
@@ -105,6 +113,7 @@ public class AIChatStore {
                         m.toolUpdatedAt = mo.optLong("toolUpdatedAt", 0L);
                         m.toolStartedAt = mo.optLong("toolStartedAt", 0L);
                         m.toolDurationMs = mo.optLong("toolDurationMs", 0L);
+                        m.injected = mo.optBoolean("injected", false);
                         if (m.toolDurationMs <= 0L && m.toolStartedAt > 0L && m.toolUpdatedAt > m.toolStartedAt
                                 && ("done".equals(m.toolStatus) || "error".equals(m.toolStatus))) {
                             m.toolDurationMs = m.toolUpdatedAt - m.toolStartedAt;
@@ -175,6 +184,7 @@ public class AIChatStore {
                     // 主流客户端只把它当作当次的状态提示，不写进会话历史（否则每次
                     // 打开会话都看到一排历史 "Bad Request" 红色气泡）。
                     if ("error".equals(m.role)) continue;
+                    // injected 消息仍落盘，靠标记在渲染层跳过、在历史构造层按需注入。
                     JSONObject mo = new JSONObject();
                     mo.put("role", m.role);
                     mo.put("content", m.content == null ? "" : m.content);
@@ -188,6 +198,7 @@ public class AIChatStore {
                     if (m.toolUpdatedAt > 0L) mo.put("toolUpdatedAt", m.toolUpdatedAt);
                     if (m.toolStartedAt > 0L) mo.put("toolStartedAt", m.toolStartedAt);
                     if (m.toolStartedAt > 0L) mo.put("toolDurationMs", m.toolDurationMs);
+                    if (m.injected) mo.put("injected", true);
                     // transientMedia 不落盘：这里是 Msg → JSONObject 的唯一序列化点，
                     // 刻意不 put 该字段（下方也没有任何通用字段循环会带上它）。
                     // 若将来改成反射/通用字段遍历，必须在此显式跳过 "transientMedia"，
