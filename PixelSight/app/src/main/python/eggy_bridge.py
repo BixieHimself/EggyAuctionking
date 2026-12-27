@@ -126,11 +126,17 @@ def configure(archive_path=None):
                 semantic = sum(1 for c in _ts._fw.registry.all() if getattr(c, "name", ""))
         except Exception:
             pass
+        canvas = None
+        try:
+            if _ts._fw is not None and _ts._fw.registry.size:
+                canvas = [int(v) for v in _ts._fw.registry.size]
+        except Exception:
+            pass
         _CONFIGURED = True
         return _dumps({"ok": True, "archive": os.environ.get("IMAGEQUANT_ARCHIVE", ""),
                        "loaded": _ts._fw is not None, "error": _ts._fw_error,
                        "assets": assets_ok, "ocr": ocr,
-                       "semantic_components": semantic})
+                       "canvas": canvas, "semantic_components": semantic})
     except Exception as exc:
         return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})
 
@@ -176,6 +182,19 @@ def push_frame_jpeg(data):
         img = Image.open(BytesIO(raw)).convert("RGB")
         with _FRAME_LOCK:
             fw = _ts._load_fw()
+            # 组件框 / 视觉模板 / 动作坐标全是标注包画布坐标系（1280x626）；
+            # 镜像帧是屏幕物理像素。喂帧前归一到画布，否则 VisualMatcher 用绝对框
+            # 裁到的是屏幕上位置完全不对的一块，逐帧模板匹配静默全不命中，
+            # RoundWatcher / 触发器 / 被动事件整条自动链路都起不来。
+            try:
+                canvas = fw.registry.size
+                if canvas and len(canvas) >= 2:
+                    cw, ch = int(canvas[0]), int(canvas[1])
+                    if cw > 0 and ch > 0 and img.size != (cw, ch):
+                        resampling = getattr(Image, "Resampling", Image)
+                        img = img.resize((cw, ch), resampling.BILINEAR)
+            except Exception:
+                pass
             fw.push_frame(img)
             try:
                 _ts._drive_intel_memory(fw)

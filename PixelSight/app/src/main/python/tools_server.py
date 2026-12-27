@@ -314,12 +314,63 @@ def _room_brief(room_id=None):
         return None
 
 
-def _do_read_map(args):
-    """read_map 工具：读当前地图名/玩法/品质上限。不抛异常。
+def _map_brief_for_ai(brief, source, epoch, ocr_text=None):
+    """read_map 对 AI 的唯一出口：地图名 + 匹配成功的房间品质上限说明。
 
-    - 传 room_id：int 化后查真值表，成功则写缓存（source="tool"，_room_epoch+1）并返回 brief；
-      非法 room_id 或查表失败原样透传 {"ok": False, "error": ...}。
-    - 不传 room_id：读缓存，缓存有则按缓存 room_id 查表返回；缓存空则返回 ok:False 提示。
+    brief 来自 room_map.brief()/match_name()，本身已带 name_zh、mode、quality_cap、
+    quality_weight、sum_range 等配置真值。这里只补来源与 OCR 原始文字，
+    不改写、不臆造任何字段。
+    """
+    out = dict(brief)
+    out["source"] = source
+    out["room_epoch"] = epoch
+    if ocr_text:
+        out["map_name_text"] = ocr_text
+    return out
+
+
+def _read_map_by_ocr():
+    """框架把「地图名」绿框单独喂 OCR -> 文字匹配房间真值表 -> 写缓存 -> 返回 brief。
+
+    AI 调 read_map 时不需要先看图、不需要传 name 或 room_id：裁框识字、查表、
+    写当前地图缓存都在框架内部完成，AI 只拿到地图名与该房间的品质上限说明。
+    与开局边沿的 _sync_room_from_ocr 共用同一套 OCR 与真值表，不引入新识别路径。
+    """
+    global _current_room, _room_epoch
+    if _room_map_match_name is None:
+        return {"ok": False, "error": "房间真值数据不可用"}
+    texts = _ocr_map_text()
+    if not texts:
+        return {"ok": False, "error": "「地图名」绿框未识别出文字"}
+    mismatches = []
+    for text in texts:
+        try:
+            b = _room_map_match_name(text)
+        except Exception as exc:
+            mismatches.append(f"{type(exc).__name__}: {exc}")
+            continue
+        if isinstance(b, dict) and b.get("ok") is True and b.get("room_id") is not None:
+            with _room_lock:
+                _room_epoch += 1
+                ep = _room_epoch
+                _current_room = {"room_id": b["room_id"], "source": "ocr",
+                                 "ts": time.time(), "epoch": ep}
+            return _map_brief_for_ai(b, "ocr", ep, text)
+        if isinstance(b, dict) and b.get("error"):
+            mismatches.append(str(b["error"]))
+    return {"ok": False,
+            "error": "地图名未匹配到房间真值表",
+            "ocr_text": " / ".join(texts),
+            "detail": " / ".join(mismatches) if mismatches else None}
+
+
+def _do_read_map(args):
+    """read_map 工具：框架读「地图名」绿框 OCR 后匹配房间真值表，返回地图名与品质上限。
+
+    - 空参（常态）：走 _read_map_by_ocr，AI 不需要先 screenshot、不需要传 name/room_id。
+      本局 OCR 未命中时回落当前地图缓存，缓存也没有则如实返回失败。
+    - 传 room_id：仍保留显式直查真值表的能力（已确认房间号时）。
+    不抛异常。
     """
     global _current_room, _room_epoch
     try:
@@ -332,7 +383,6 @@ def _do_read_map(args):
                 return {"ok": False, "error": "room_id 必须为整数"}
             b = _room_brief(rid_i) if _room_map_brief is not None else None
             if b is None:
-                # 查表失败：透传适配层真实报错
                 if _room_map_brief is None:
                     return {"ok": False, "error": "房间真值数据不可用"}
                 try:
@@ -344,24 +394,25 @@ def _do_read_map(args):
                 ep = _room_epoch
                 _current_room = {"room_id": b.get("room_id"), "source": "tool",
                                  "ts": time.time(), "epoch": ep}
-            out = dict(b)
-            out["source"] = "tool"
-            out["room_epoch"] = ep
-            return out
-        # 未传 room_id：读缓存
+            return _map_brief_for_ai(b, "tool", ep)
+
+        # 空参：框架自己裁「地图名」绿框喂 OCR，再按 OCR 文字匹配房间真值表。
+        ocr = _read_map_by_ocr()
+        if ocr.get("ok") is True:
+            return ocr
+
+        # 本局 OCR 未命中：回落当前地图缓存（开局边沿已识别过就是本局真值）。
         with _room_lock:
             cur = dict(_current_room) if isinstance(_current_room, dict) else None
-        if not cur or cur.get("room_id") is None:
-            return {"ok": False,
-                    "error": "当前地图未知，可用 room_id 指定或等待开局识别"}
-        b = _room_brief(cur.get("room_id"))
-        if b is None:
-            return {"ok": False,
-                    "error": "当前地图未知，可用 room_id 指定或等待开局识别"}
-        out = dict(b)
-        out["source"] = cur.get("source") or "cache"
-        out["room_epoch"] = cur.get("epoch")
-        return out
+        if cur and cur.get("room_id") is not None:
+            b = _room_brief(cur.get("room_id"))
+            if b is not None:
+                return _map_brief_for_ai(b, cur.get("source") or "cache",
+                                        cur.get("epoch"))
+        return {"ok": False,
+                "error": "当前地图未识别",
+                "detail": ocr.get("error"),
+                "ocr_text": ocr.get("ocr_text")}
     except Exception as exc:
         return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
 

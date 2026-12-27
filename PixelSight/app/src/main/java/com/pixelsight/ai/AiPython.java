@@ -36,6 +36,11 @@ public final class AiPython {
     private static String lastError = "";
     private static Object bridgeModule;
     private static Method callAttr;
+    /** 标注包画布尺寸（框架组件框/模板/动作坐标的坐标系）。由 configure 返回，0 表示未取到。 */
+    private static int canvasW = 0, canvasH = 0;
+
+    /** 框架坐标系尺寸；动作落地时按屏幕物理像素同比换算回去。 */
+    public static int[] canvasSize() { return new int[]{canvasW, canvasH}; }
 
     private AiPython() {}
 
@@ -102,6 +107,13 @@ public final class AiPython {
                     return;
                 }
                 Log.i(TAG, "embedded python configured: " + summarize(conf));
+                try {
+                    org.json.JSONArray cv = new org.json.JSONArray(conf).optJSONArray("canvas");
+                    if (cv != null && cv.length() >= 2 && cv.optInt(0) > 0 && cv.optInt(1) > 0) {
+                        canvasW = cv.optInt(0);
+                        canvasH = cv.optInt(1);
+                    }
+                } catch (Throwable ignored) {}
                 bridgeModule = module;
                 callAttr = invoke;
                 available = true;

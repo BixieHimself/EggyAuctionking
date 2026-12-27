@@ -126,14 +126,15 @@ public final class AiNativeTools {
     /**
      * 框架未就绪时的降级执行：把已有的无障碍控件树实现接进链路，保住"AI 不全瞎"。
      * 这些实现本来就是为这条降级写的，之前被 isFrameworkTool 首行拦成不可达死代码。
-     * 但它们的适用前提是目标界面确实有控件树语义；游戏自绘画面 dump 出来全是空 View，
-     * 此时直接换成「screenshot 看图 + touch 坐标」的明确指引，不再喂噪声。
+     * 适用前提是目标界面确实有控件树语义：系统界面/普通 App 有文字与可点控件时，
+     * 冷启动那几秒仍可读写控件；游戏自绘画面 dump 出来全是空 View，不对它套用。
      * 返回 null 表示该语义工具没有对等降级，调用方如实报框架未就绪。
      */
     private static String accessibilityFallback(String name, JSONObject args) throws Exception {
-        // 先判适用场景：控件树降级是为系统界面/普通 App 写的，游戏自绘画面全是空 View，
-        // 走下去只会返回「未找到组件」。能力保留，但不往没有语义的树上套。
-        if (!hierarchyHasSemantics(dump(120))) return noHierarchyResult(name);
+        // 控件树降级是为系统界面/普通 App 写的；自绘游戏画面只有空 View，
+        // read(格数)/read(第几轮) 这类框架语义组件不可能从控件树读出来。
+        // 这类工具与无障碍无关，不往没有语义的树上套，也不把控件树失败结果喂给 AI。
+        if (!hierarchyHasSemantics(dump(120))) return null;
         if ("snapshot".equals(name)) return snapshot();
         if ("read".equals(name)) return read(args);
         if ("click".equals(name)) return clickByName(args);
@@ -152,9 +153,7 @@ public final class AiNativeTools {
             JSONObject o = new JSONObject(raw);
             o.put("degraded", true);
             o.put("source", "accessibility");
-            o.put("note", "内嵌识图框架未就绪，" + name
-                    + " 本次走系统无障碍控件树降级（该界面确实有文字/可点控件）；"
-                    + "结果来自系统控件树，不是画面标注包的语义组件");
+            o.put("note", name + " 本次走系统无障碍控件树降级；结果来自系统控件树，不是画面标注包的语义组件");
             return o.toString();
         } catch (Throwable ignored) {
             return raw;
@@ -169,20 +168,12 @@ public final class AiNativeTools {
                 // 正式包正解：进程内调 tools_server._dispatch_tool -> Framework。
                 String py = frameworkTool(name, args);
                 if (py != null) return py;   // 框架内层真实结果或失败，原样交给 AI
-                // 框架没起来：走无障碍控件树降级，保住冷启动/权限未给时的基本能力。
-                // 结果打 degraded 标记，AI 知道这是系统控件树而非画面语义组件。
+                // 框架没起来：仅在界面确实有控件树语义时走冷启动降级，结果打 degraded 标记。
+                // 自绘游戏画面下这些语义工具与无障碍无关，直接如实报框架未就绪，不喂噪声。
                 String fb = accessibilityFallback(name, args);
-                if (fb != null) {
-                    try {
-                        JSONObject chk = new JSONObject(fb);
-                        if ("no_accessibility_semantics".equals(chk.optString("reason"))) return fb;
-                    } catch (Throwable ignored) {}
-                    return markDegraded(fb, name);
-                }
+                if (fb != null) return markDegraded(fb, name);
                 out.put("ok", false);
-                out.put("error", "识图框架未就绪（" + AiPython.lastError()
-                        + "）；" + name + " 暂无对等降级能力，请确认映射采集在跑、框架已启动，"
-                        + "或改用 screenshot 看图自行判断");
+                out.put("error", "识图框架未就绪（" + AiPython.lastError() + "）；" + name + " 未执行");
                 return out.toString();
             }
             if ("screen_nodes".equals(name)) return screenNodes(args);
@@ -329,15 +320,13 @@ public final class AiNativeTools {
         try {
             JSONObject o = new JSONObject();
             o.put("ok", false);
-            o.put("degraded", true);
             o.put("source", "surface_view");
             o.put("reason", "no_accessibility_semantics");
-            o.put("error", "当前是自绘游戏画面，无障碍控件树只有一层层空 View（无文字/资源 id/可点语义），"
-                    + name + " 的控件树降级不适用。先用 screenshot 看图判断坐标，再用 touch 按像素点击；"
-                    + "或等内嵌识图框架启动后用框架语义工具。");
+            o.put("error", "当前是自绘游戏画面，无障碍控件树只有一层层空 View（无文字/资源 id/可点语义）；"
+                    + name + " 的控件树降级不适用");
             return o.toString();
         } catch (Throwable ignored) {
-            return "{\"ok\":false,\"error\":\"自绘画面无控件树，请用 screenshot 看图 + touch 点击\"}";
+            return "{\"ok\":false,\"error\":\"自绘画面无控件树语义\"}";
         }
     }
 
@@ -430,8 +419,7 @@ public final class AiNativeTools {
         int max = Math.max(1, Math.min(120, args.optInt("max_nodes", 60)));
         JSONArray nodes = dump(max);
         if (nodes == null || nodes.length() == 0) {
-            return err("控件树读取失败或为空：请确认已在 AI 权限页开启无障碍服务，"
-                    + "且目标应用未开启防截屏/隐私遮挡；可稍后重试或改用 screenshot 看图");
+            return err("控件树读取失败或为空");
         }
         boolean semantic = hierarchyHasSemantics(nodes);
         JSONObject out = new JSONObject();
@@ -955,27 +943,25 @@ public final class AiNativeTools {
         return out.toString();
     }
 
-    // ---------- read_map：先识「地图名」再查房间真值表（不要求 AI 先给房间号） ----------
+    // ---------- read_map：框架裁「地图名」绿框 OCR -> 匹配房间真值表 -> 返回地图名与品质上限 ----------
 
     private static String readMap(JSONObject args) throws Exception {
-        // ① 内嵌识图引擎可用（gradle 完整打包 Chaquopy）时走引擎：OCR 左上绿框「地图名」→ 查表 → 写缓存
+        // ① 框架正解：read_map 内部自己读左上绿框文字、匹配真值表，AI 不需要先截图或传 name/room_id。
+        //    返回的是地图名与该房间的品质上限说明。
         Context ctx = AiEnv.context();
         if (ctx != null) {
             try {
                 String py = frameworkTool("read_map", args);
-                // 引擎"启动了但工具失败"时不能把 ok=false 直接丢给 AI，否则会一直重试；
-                // 继续走下面的 Java 侧降级（name / room_id 查静态真值表）。
                 if (py != null && pyOk(py)) return py;
             } catch (Throwable ignored) {}
         }
-        // ② 引擎不可用：AI 原生识图回填——先 screenshot 看左上绿框「地图名」，把文字作为 name 传入
+        // ② 框架未就绪：Java 静态真值表兜底，已确认房间号或已有地图名文字时可直查。
         String name = args.optString("name", "").trim();
         if (name.isEmpty()) name = args.optString("ocr_text", "").trim();
         if (!name.isEmpty()) return readMapByName(name);
-        // ③ 已知房间号时仍可直查
         int rid = args.optInt("room_id", 0);
         if (rid > 0) return readMapBrief(rid, "tool", null);
-        return err("缺地图信息：请先调 screenshot 查看本局画面左上角绿框「地图名」，把看到的文字作为 name 传入（无需房间号）；或已确认房间号时传 room_id。");
+        return err("当前地图未识别");
     }
 
     /** OCR 文本归一化：去空白与常见中英文标点，保留中文名主体（对齐 room_map._norm_ocr）。 */
@@ -1001,7 +987,7 @@ public final class AiNativeTools {
             if (!zh.isEmpty() && norm.contains(zh)) hits.add(row);
         }
         if (hits.isEmpty()) {
-            return err("地图名「" + ocrText + "」未匹配到房间真值表；请重看 screenshot 里左上角绿框文字（只认 1001-1008 中文名）");
+            return err("地图名「" + ocrText + "」未匹配到房间真值表（只认 1001-1008 中文名）");
         }
         if (hits.size() > 1) {
             StringBuilder cs = new StringBuilder();

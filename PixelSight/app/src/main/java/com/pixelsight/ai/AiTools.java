@@ -208,16 +208,15 @@ public class AiTools {
                     + "游戏是自绘画面时通常只返回一层层无文字的空 View，结果带 semantic=false/view_shell=true，"
                     + "nodes 的 ref/center 仍可用于 touch 定位区域。",
                     objSchema(new String[0], nodesProps));
-            // read_map：读当前地图名/房间号/玩法与品质上限。先识「地图名」再查房间真值表：
-            // 优先传 name（screenshot 看左上绿框文字），内嵌识图引擎可用时自动 OCR；room_id 仅作已知兜底
+            // read_map：框架裁「地图名」绿框喂 OCR，按识别文字匹配房间真值表，
+            // 直接返回地图名与该房间的品质上限说明；AI 不需要先截图或传地图文字。
             JSONObject mapProps = new JSONObject();
-            mapProps.put("name", prop("string", "推荐传，本局画面左上角绿框「地图名」的文字（先用 screenshot 看图读出）；只认 1001-1008 中文名，查不到/多义返回 ok=false"));
-            mapProps.put("room_id", prop("integer", "可选兜底，已确认的房间号 999/1000/1001-1008；未传 name 时按此直查"));
+            mapProps.put("room_id", prop("integer", "可选，已确认的房间号 999/1000/1001-1008；不传时按本局画面识别"));
             addTool(arr, "read_map",
-                    "读取当前地图名、房间号、玩法与该地图品质上限（六档品质上限/权重/藏品总数区间）；优先传 name（本局画面左上绿框「地图名」文字，先 screenshot 看图读出），已确认房间号可传 room_id；查不到或多义返回 ok=false。",
+                    "读取当前地图名、房间号、玩法与该地图品质上限（六档品质上限/权重/藏品总数区间）；直接调用即可，框架会识别画面上的地图名并匹配房间真值表。",
                     objSchema(new String[0], mapProps));
-            addTool(arr, "read", "按语义名读内嵌识图框架登记的绿框/蓝框组件（如 格数、第几轮、价值大于）：裁下该框跑 OCR 返回文字。语义组件来自画面标注包，游戏不会向无障碍暴露这些组件；框架未就绪时降级到系统控件树并标注 degraded。", objSchema(new String[]{"name"}, nameProp));
-            addTool(arr, "click", "点击画面上的组件（红框/蓝框）：按语义名 name，或 screen_nodes 的 ref，或 view_id / content_desc + index；最终统一走无障碍手势点击控件中心点。游戏自绘画面没有控件树语义，语义名查找通常无效，优先 screenshot 看图后用 touch 坐标。", objSchema(new String[0], clickProps));
+            addTool(arr, "read", "按语义名读识图框架登记的绿框/蓝框组件（如 格数、第几轮、价值大于）：裁下该框跑 OCR 返回文字。", objSchema(new String[]{"name"}, nameProp));
+            addTool(arr, "click", "点击画面上的组件（红框/蓝框）：按语义名 name，或 screen_nodes 的 ref，或 view_id / content_desc + index；框架按框算点位并交外部执行器落地。", objSchema(new String[0], clickProps));
             // touch：坐标级自由触摸，语义名 click 无法命中时的兜底；坐标口径与 dispatchGesture 一致（物理像素），与 grid_cells 的格子行列不同层
             JSONObject touchProps = new JSONObject();
             touchProps.put("action", prop("string", "触摸动作类型：tap 点一下，swipe 滑动，long_press 长按"));
@@ -384,15 +383,40 @@ public class AiTools {
                                 int x = pt.optInt(0), y = pt.optInt(1);
                                 AiAccessibilityService svc = AiAccessibilityService.get();
                                 if (svc == null) continue;   // 无障碍未连：动作丢弃，不假装落地
+                                // 框架点位走标注包画布坐标系，喂帧时已把屏幕帧归一到画布；
+                                // 落地手势必须按同一比例放回屏幕物理像素，否则点击必偏。
+                                int[] canvas = AiPython.canvasSize();
+                                int capW = com.pixelsight.shell.AiCaptureService.aiWidth();
+                                int capH = com.pixelsight.shell.AiCaptureService.aiHeight();
+                                double sx = (canvas[0] > 0 && capW > 0) ? (double) capW / canvas[0] : 1.0;
+                                double sy = (canvas[1] > 0 && capH > 0) ? (double) capH / canvas[1] : 1.0;
+                                int px = (int) Math.round(x * sx), py = (int) Math.round(y * sy);
+                                String type = a.optString("type", "");
+                                JSONObject extra = a.optJSONObject("extra");
                                 String text = a.optString("text", "");
-                                if ("input".equals(a.optString("type", "")) && !text.isEmpty()) {
-                                    // 框架 input_text 动作带文字；只 tap 会让"输入"变成点一下
-                                    svc.performInputText(x, y, text);
+                                JSONObject spec = new JSONObject();
+                                if ("swipe".equals(type) && extra != null) {
+                                    // 框架自动滑动拼接/验宝回顶发的滑动指令：以前一律按 tap 落地，
+                                    // L3 编排等于没接上，格子拼接永远只有单屏。
+                                    int dy = (int) Math.round(extra.optInt("dy_px", 0) * sy);
+                                    int half = Math.abs(dy) / 2;
+                                    int y1 = py - half, y2 = py + half;
+                                    if (!"down".equals(extra.optString("direction", ""))) {
+                                        y1 = py + half; y2 = py - half;   // up：看下面的内容
+                                    }
+                                    spec.put("action", "swipe");
+                                    spec.put("x1", px); spec.put("y1", y1);
+                                    spec.put("x2", px); spec.put("y2", y2);
+                                    spec.put("duration_ms", 300L);
                                 } else {
-                                    JSONObject spec = new JSONObject();
                                     spec.put("action", "tap");
-                                    spec.put("x1", x); spec.put("y1", y);
+                                    spec.put("x1", px); spec.put("y1", py);
                                     spec.put("duration_ms", 16L);
+                                }
+                                if ("input".equals(type) && !text.isEmpty()) {
+                                    // 框架 input_text 动作带文字；只 tap 会让"输入"变成点一下
+                                    svc.performInputText(px, py, text);
+                                } else {
                                     // 必须在本后台线程顺序执行：performTouchSync 用 CountDownLatch
                                     // 等 dispatchGesture 回调（回调排在主线程 Handler）。以前 main.post
                                     // 到主线程再阻塞等待，等于主线程自己等自己 → 每个动作超时 1.5s、
@@ -742,7 +766,7 @@ public class AiTools {
                     sb.append("\n地图来源：由 read_map 主动指定（非本局画面识别），如需更正可再调 read_map");
                 }
             } else {
-                sb.append("\n当前地图未知，可先 screenshot 看左上绿框「地图名」再调 read_map（传 name）");
+                sb.append("\n当前地图未知");
             }
         } catch (Throwable ignored) {
             // 渲染异常不影响正文
