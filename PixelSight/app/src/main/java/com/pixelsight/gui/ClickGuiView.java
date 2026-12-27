@@ -4612,7 +4612,11 @@ public class ClickGuiView extends View {
             JSONArray media = new JSONArray();
             media.put(new JSONObject().put("type", "text").put("text", SHOT_PROMPT));
             media.put(new JSONObject().put("type", "image_url")
-                    .put("image_url", new JSONObject().put("url", "data:" + mime + ";base64," + b64)));
+                    .put("image_url", new JSONObject()
+                            .put("url", "data:" + mime + ";base64," + b64)
+                            // Chat Completions 的 image_url.detail 只认 auto/low/high；
+                            // 整屏截图要据图判像素坐标、读小字，显式 high 免得 auto 被缩。
+                            .put("detail", "high")));
             AIChatStore.Msg img = new AIChatStore.Msg("user", SHOT_PROMPT);
             img.injected = true;   // 系统自动注入的截图上下文，不是用户发言，渲染层跳过
             img.transientMedia = media;
@@ -4752,7 +4756,13 @@ public class ClickGuiView extends View {
         AIConfig.sendToolChat(ctx, history, AiTools.toolsJson(), new AIConfig.ToolCallback() {
             @Override public void onDelta(final String content, final String reasoning) {
                 String text = content == null ? "" : content;
-                if (text.isEmpty()) return;
+                String thought = reasoning == null ? "" : reasoning;
+                // 推理型模型看完截图后往往先只吐 reasoning_content、正文一直是空的。
+                // 以前这里 text 为空就直接 return，思维链增量整段丢掉：界面只剩一枚
+                // 转着的灯泡，看着像卡死，直到读超时才自己关掉。Msg.reasoning 本来
+                // 就落盘、展开思考卡时要用，这里把它按累计增量接上；空正文草稿不会
+                // 被排版画出（layoutMsg 对空 body 直接 continue），不改变任何视觉。
+                if (text.isEmpty() && thought.isEmpty()) return;
                 AIChatStore.Msg draft = streamDraft[0];
                 if (draft == null) {
                     draft = new AIChatStore.Msg("assistant", text);
@@ -4762,6 +4772,7 @@ public class ClickGuiView extends View {
                 } else {
                     draft.content = text;
                 }
+                if (!thought.isEmpty()) draft.reasoning = thought;
                 session.updatedAt = System.currentTimeMillis();
                 invalidate();
             }
