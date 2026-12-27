@@ -57,11 +57,6 @@ android {
         }
     }
 
-    aaptOptions {
-        // TTF 不压缩：Typeface.createFromAsset 直接读 assets，压缩后无法按路径加载。
-        noCompress 'ttf'
-    }
-
     packagingOptions {
         jniLibs {
             useLegacyPackaging false

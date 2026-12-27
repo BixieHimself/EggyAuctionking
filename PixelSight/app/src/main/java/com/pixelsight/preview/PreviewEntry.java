@@ -78,8 +78,6 @@ public class PreviewEntry implements UiPlugin {
 
     @Override
     public void attach(Activity host) {
-        // 全局字体先于任何 View 构造装载（Canvas 自绘与 EditText 都从 AppFont 取）。
-        try { com.pixelsight.gui.theme.AppFont.init(host); } catch (Throwable ignored) {}
         // 全局兜底：未捕获异常回传诊断通道（正式包自动跳过回传），避免“黑屏卡死无任何报错”。
         try { com.pixelsight.gui.CrashGuard.install(); } catch (Throwable ignored) {}
         host.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
@@ -263,7 +261,6 @@ public class PreviewEntry implements UiPlugin {
         hud.addView(arrayListView, new FrameLayout.LayoutParams(-1, -1));
 
         EditText hiddenInput = new EditText(host);
-        hiddenInput.setTypeface(com.pixelsight.gui.theme.AppFont.get());
         hiddenInput.setAlpha(0f); hiddenInput.setSingleLine(true);
         tintInputCursor(hiddenInput, ClickGuiView.accentColor());
         ui.addView(hiddenInput, new FrameLayout.LayoutParams(1, 1));
@@ -315,7 +312,6 @@ public class PreviewEntry implements UiPlugin {
         syncOverlayBall.run();   // 初始对齐面板窗口与球显隐状态
 
         EditText aiInput = new EditText(host);
-        aiInput.setTypeface(com.pixelsight.gui.theme.AppFont.get());
         // 跟随当前主题的半透明输入框背景（浅色/深色与强调色都联动）
         applyAiInputTheme(aiInput);
         aiInput.setSingleLine(true);
@@ -352,7 +348,6 @@ public class PreviewEntry implements UiPlugin {
         });
 
         EditText modalInput = new EditText(host);
-        modalInput.setTypeface(com.pixelsight.gui.theme.AppFont.get());
         modalInput.setAlpha(0f);
         modalInput.setSingleLine(true);
         modalInput.setTextSize(TypedValue.COMPLEX_UNIT_PX, 1f);

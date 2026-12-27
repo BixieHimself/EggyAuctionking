@@ -18,7 +18,6 @@ import android.view.View;
 import android.view.WindowManager;
 
 import com.pixelsight.gui.ClickGuiView;
-import com.pixelsight.gui.theme.AppFont;
 
 /**
  * 原项目（OpenClickGUI / Dinosaur）式系统悬浮球：独立 overlay 窗口。
@@ -192,7 +191,7 @@ public final class OverlayBall {
         BallView(Context c) {
             super(c);
             textPaint.setTextSize(140f);
-            textPaint.setTypeface(AppFont.bold());
+            textPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC));
             ValueAnimator breath = ValueAnimator.ofFloat(15f, 40f);
             breath.setDuration(1200);
             breath.setRepeatMode(ValueAnimator.REVERSE);

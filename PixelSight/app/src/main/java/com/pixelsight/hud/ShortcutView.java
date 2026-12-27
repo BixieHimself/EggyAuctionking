@@ -14,7 +14,6 @@ import android.view.View;
 import android.view.ViewConfiguration;
 
 import com.pixelsight.gui.ClickGuiView;
-import com.pixelsight.gui.theme.AppFont;
 
 public class ShortcutView extends View {
     private Paint paint, textPaint, strokePaint;
@@ -122,7 +121,7 @@ public class ShortcutView extends View {
         for (ClickGuiView.Module m : ClickGuiView.allModules) {
             if (m.showShortcut) {
                 String name = ClickGuiView.isEnglish ? m.nameEn : m.nameZh;
-                textPaint.setTextSize(ClickGuiView.scaledTextSize(26f) * scale); textPaint.setTypeface(AppFont.bold());
+                textPaint.setTextSize(ClickGuiView.scaledTextSize(26f) * scale); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
                 float textW = textPaint.measureText(name);
                 
                 if (m.shortcutX == -1f) {
