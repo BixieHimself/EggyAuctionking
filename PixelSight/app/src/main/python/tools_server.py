@@ -1056,7 +1056,9 @@ def _web_search(args):
     if code in (401, 403):
         return {"ok": False, "error": "联网搜索连接认证失败，请检查 OpenCode 服务连接"}
     if code in (404, 503):
-        return {"ok": False, "error": "联网搜索暂不可用（服务端未启用或 provider 暂不可用）"}
+        # 正式包的联网搜索走 Android 原生 DuckDuckGo 实现（AiNativeTools.webSearch），
+        # 不经本桥；这里被调到说明分派走错了路，如实说明而不是沿用开发期"暂不可用"假桩。
+        return {"ok": False, "error": "联网搜索走原生实现，请通过 AiTools.execute 调用；本桥不提供该能力"}
     if not (200 <= code < 300):
         return {"ok": False, "error": "联网搜索请求失败（HTTP " + str(code) + "）"}
     results = _ws_parse_response(root, chosen["id"])
