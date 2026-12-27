@@ -42,9 +42,13 @@ class IntelMemoryHub:
         self.last_error: str | None = None
 
     # ---------- 白框判据 ----------
-    def _white_crop(self, frame):
+    def _white_crop(self, frame, *, hires: bool = False):
         for c in self.fw.registry.all():
             if c.color == "white":
+                if hires:
+                    # OCR 识字用未压缩采集原帧按框等比换算的裁块；
+                    # 格线判据仍用归一帧（阈值按标注尺度标定）。
+                    return self.fw.crop_box(c.box)
                 x1, y1, x2, y2 = c.box.as_list()
                 return frame[y1:y2, x1:x2]
         raise RuntimeError("包里没有白框（拍卖屏格子矩阵）")
@@ -74,7 +78,7 @@ class IntelMemoryHub:
         if frame is None:
             return None, "还没有收到任何画面，外部程序要先 push_frame"
         try:
-            return self.fw._read_text(self._white_crop(frame),
+            return self.fw._read_text(self._white_crop(frame, hires=True),
                                       scope="white_history"), None
         except Exception as e:
             return None, str(e)

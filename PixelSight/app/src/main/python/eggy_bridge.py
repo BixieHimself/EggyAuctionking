@@ -186,6 +186,9 @@ def push_frame_jpeg(data):
             # 镜像帧是屏幕物理像素。喂帧前归一到画布，否则 VisualMatcher 用绝对框
             # 裁到的是屏幕上位置完全不对的一块，逐帧模板匹配静默全不命中，
             # RoundWatcher / 触发器 / 被动事件整条自动链路都起不来。
+            # 归一之前先留一份未压缩采集原帧，供框架 crop()/OCR 裁框使用；
+            # 归一化帧只服务于与标注同尺度的逐帧模板匹配。
+            fw.push_hires(img)
             try:
                 canvas = fw.registry.size
                 if canvas and len(canvas) >= 2:

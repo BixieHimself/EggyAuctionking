@@ -72,6 +72,11 @@ class Framework(metaclass=PublicFrameworkMeta):
     ):
         self.registry = Registry(archive)
         self.frames = FrameHub()
+        # 高精度帧槽：只给 crop()/OCR 裁框用，不参与每帧模板匹配。
+        # frames 里的帧归一到标注画布尺度（VisualMatcher 的模板是同尺度裁出来的）；
+        # 标注图只提供框坐标，真正喂 OCR 的应是未压缩的采集原帧按框等比换算的裁块。
+        self._hires = None
+        self._hires_scale = (1.0, 1.0)
         self.ocr = ocr if ocr is not None else OCREngine()
         self.ocr_scope = OCRScope()          # OCR 默认 sleep，只记账不拦截
         self.visual = VisualMatcher(self.registry)
@@ -97,6 +102,22 @@ class Framework(metaclass=PublicFrameworkMeta):
     def load(self, archive: str | PathLike | None = None) -> "Framework":
         self.registry.load(archive)
         return self
+
+    def push_hires(self, frame: Any) -> None:
+        """外部每来一帧顺便送一份未压缩采集原帧（PIL / numpy / 字节流）。
+
+        crop() 优先用它按框坐标等比裁，供 OCR 识字；模板匹配仍只认 frames 的
+        归一帧。没有送高精度帧时 crop() 自动回退 frames，行为不变。
+        """
+        try:
+            self._hires = self.frames.normalize(frame)
+            canvas = self.registry.size
+            if canvas and len(canvas) >= 2 and canvas[0] and canvas[1]:
+                self._hires_scale = (self._hires.shape[1] / float(canvas[0]),
+                                     self._hires.shape[0] / float(canvas[1]))
+        except Exception:
+            self._hires = None
+            self._hires_scale = (1.0, 1.0)
 
     def set_ocr(self, backend) -> None:
         self.ocr = backend
@@ -175,11 +196,26 @@ class Framework(metaclass=PublicFrameworkMeta):
         c = resolve(self, name)
         return self.registry.bind_kind(c.id, kind).to_dict()
 
-    def crop(self, name: str) -> ndarray:
-        """按语义名裁当前帧，交给判断程序自己看 / 自己处理。"""
-        c = resolve(self, name)
+    def crop_box(self, box, *, hires: bool = True) -> ndarray:
+        """按画布坐标框裁帧。hires=True 用未压缩采集原帧按等比换算裁（供 OCR）；
+        否则回退归一帧（供与标注同尺度的判据）。
+        """
+        b = box
+        if hires and self._hires is not None:
+            sx, sy = self._hires_scale
+            x1, y1 = int(round(b.x1 * sx)), int(round(b.y1 * sy))
+            x2, y2 = int(round(b.x2 * sx)), int(round(b.y2 * sy))
+            return self._hires[y1:y2, x1:x2]
         _seq, _ts, frame = self.frames.require()
-        return c.box.crop(frame)
+        return b.crop(frame)
+
+    def crop(self, name: str) -> ndarray:
+        """按语义名裁当前帧，交给判断程序自己看 / 自己处理。
+
+        有高精度帧时按画布框 × 比例裁它（坐标偏差约 1px，不压缩）；
+        否则回退归一帧。模板匹配的 VisualMatcher 不走这里。
+        """
+        return self.crop_box(resolve(self, name).box)
 
     def read(self, name: str) -> Observation:
         """按语义名读绿框 / 蓝框：裁下来跑 OCR，返回识别文本。
