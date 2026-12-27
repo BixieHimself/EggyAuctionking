@@ -82,6 +82,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.pixelsight.gui.theme.AppFont;
 
 public class ClickGuiView extends View {
 
@@ -475,7 +476,7 @@ public class ClickGuiView extends View {
         if (modalType == 1) {
             cardH = 300f;
         } else if (modalType == 3) {
-            textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(AppFont.get());
             List<String> ml = wrapText(modalMessage, textPaint, cardW - 60f);
             cardH = Math.min(getHeight() * 0.7f, 216f + Math.max(1, ml.size()) * TypeRoles.hostLineHeight(TypeRoles.Role.Button));
         } else {
@@ -501,9 +502,9 @@ public class ClickGuiView extends View {
         textPaint.setColor(colorTextMain);
         // "选择模型"等二级菜单标题按设置里"外观"两字的大小设置（锁定，不随文字档位漂）。
         textPaint.setLockedTextSize(LOCKED_APPEARANCE_TITLE_PX);
-        textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        textPaint.setTypeface(AppFont.bold());
         canvas.drawText(ellipsizeText(modalTitle, textPaint, cardW - 60f), left + 30f, top + 58f, textPaint);
-        textPaint.setTypeface(Typeface.DEFAULT);
+        textPaint.setTypeface(AppFont.get());
 
         if (modalType == 1) {
             float boxL = left + 30f, boxR = left + cardW - 30f;
@@ -520,7 +521,7 @@ public class ClickGuiView extends View {
             if (empty) shown = modalHint;
             textPaint.setAlpha(alpha);
             textPaint.setColor(empty ? colorTextSub : colorTextMain);
-            textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(AppFont.get());
             Paint.FontMetrics fm = textPaint.getFontMetrics();
             float textY = boxT + 32f - (fm.descent + fm.ascent) / 2f;
             String fit = ellipsizeText(shown, textPaint, boxR - boxL - 36f);
@@ -545,18 +546,18 @@ public class ClickGuiView extends View {
             paint.setColor(colorControlBg);
             canvas.drawRoundRect(modalCancelRect, 14f, 14f, paint);
             textPaint.setAlpha(alpha);
-            textPaint.setColor(Color.WHITE); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            textPaint.setColor(Color.WHITE); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(AppFont.bold());
             Paint.FontMetrics bfm = textPaint.getFontMetrics();
             canvas.drawText(t("OK", "确定"), modalOkRect.centerX() - textPaint.measureText(t("OK", "确定")) / 2f,
                     modalOkRect.centerY() - (bfm.descent + bfm.ascent) / 2f, textPaint);
-            textPaint.setColor(colorTextSub); textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setColor(colorTextSub); textPaint.setTypeface(AppFont.get());
             canvas.drawText(t("Cancel", "取消"), modalCancelRect.centerX() - textPaint.measureText(t("Cancel", "取消")) / 2f,
                     modalCancelRect.centerY() - (bfm.descent + bfm.ascent) / 2f, textPaint);
-            textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setTypeface(AppFont.get());
         } else if (modalType == 3) {
             textPaint.setAlpha(alpha);
             textPaint.setColor(colorTextSub);
-            textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(AppFont.get());
             List<String> ml = wrapText(modalMessage, textPaint, cardW - 60f);
             float my = top + 108f;
             for (String line : ml) {
@@ -573,12 +574,12 @@ public class ClickGuiView extends View {
             paint.setColor(colorControlBg);
             canvas.drawRoundRect(modalCancelRect, 14f, 14f, paint);
             textPaint.setAlpha(alpha);
-            textPaint.setColor(Color.WHITE); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            textPaint.setColor(Color.WHITE); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(AppFont.bold());
             Paint.FontMetrics bfm = textPaint.getFontMetrics();
             String okLabel = modalConfirmLabel == null || modalConfirmLabel.isEmpty() ? t("Confirm", "确定") : modalConfirmLabel;
             canvas.drawText(okLabel, modalOkRect.centerX() - textPaint.measureText(okLabel) / 2f,
                     modalOkRect.centerY() - (bfm.descent + bfm.ascent) / 2f, textPaint);
-            textPaint.setColor(colorTextSub); textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setColor(colorTextSub); textPaint.setTypeface(AppFont.get());
             String cancelLabel = t("Cancel", "取消");
             canvas.drawText(cancelLabel, modalCancelRect.centerX() - textPaint.measureText(cancelLabel) / 2f,
                     modalCancelRect.centerY() - (bfm.descent + bfm.ascent) / 2f, textPaint);
@@ -605,7 +606,7 @@ public class ClickGuiView extends View {
                 canvas.drawRoundRect(row, 14f, 14f, paint);
                 textPaint.setAlpha(alpha);
                 textPaint.setColor(i == modalSelected ? Color.WHITE : colorTextMain);
-                textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(Typeface.DEFAULT);
+                textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(AppFont.get());
                 Paint.FontMetrics fm = textPaint.getFontMetrics();
                 String item = ellipsizeText(modalItems.get(i), textPaint, row.width() - 40f);
                 float baseY = row.centerY() - (fm.descent + fm.ascent) / 2f;
@@ -629,7 +630,7 @@ public class ClickGuiView extends View {
 
     private void drawPanelToast(Canvas canvas) {
         if (panelToastAnim <= 0f || panelToastText.isEmpty()) return;
-        textPaint.setTextSize(22f); textPaint.setTypeface(Typeface.DEFAULT);
+        textPaint.setTextSize(22f); textPaint.setTypeface(AppFont.get());
         float tw = textPaint.measureText(panelToastText);
         float pillW = tw + 60f;
         float pillH = 56f;
@@ -1518,7 +1519,7 @@ public class ClickGuiView extends View {
             if (aiInSession && activeAiSession != null) {
                 String title = activeAiSession.title == null || activeAiSession.title.trim().isEmpty()
                         ? t("New Chat", "新对话") : activeAiSession.title;
-                textPaint.setColor(colorTextMain); textPaint.setTextSize(30f); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                textPaint.setColor(colorTextMain); textPaint.setTextSize(30f); textPaint.setTypeface(AppFont.bold());
                 float titleMax = Math.max(60f, miniDragHandle.left - panelRect.left - 120f);
                 canvas.drawText(ellipsizeText(title, textPaint, titleMax), panelRect.left + 40f, panelRect.top + 62f, textPaint);
             }
@@ -1552,10 +1553,10 @@ public class ClickGuiView extends View {
             if (appBackPressed) canvas.restore();
             // 锁定锚点："外观"两字不随文字大小档位变化。
             textPaint.setColor(colorTextMain); textPaint.setLockedTextSize(LOCKED_APPEARANCE_TITLE_PX);
-            textPaint.setTypeface(Typeface.DEFAULT_BOLD); textPaint.setAlpha(255);
+            textPaint.setTypeface(AppFont.bold()); textPaint.setAlpha(255);
             canvas.drawText(t("Appearance", "外观"), startX + 56f, startY, textPaint);
         } else if (!aiMode) {
-            textPaint.setColor(colorTextMain); textPaint.setTextSize(42f); textPaint.setTypeface(Typeface.DEFAULT_BOLD); textPaint.setAlpha(255);
+            textPaint.setColor(colorTextMain); textPaint.setTextSize(42f); textPaint.setTypeface(AppFont.bold()); textPaint.setAlpha(255);
             canvas.drawText(searchText.isEmpty() ? t(CAT_EN[currentCategoryIndex], CAT_ZH[currentCategoryIndex]) : t("Search Results", "搜索结果"), startX, startY, textPaint);
 
             searchRect.set(startX + 220f, startY - 35f, langRect.left - 20f, startY + 12f);
@@ -1568,7 +1569,7 @@ public class ClickGuiView extends View {
             KitToolGlyph.draw(canvas, iconPaint, "search", sCx, sCy, 20f, colorTextSub);
 
             boolean showHint = searchText.isEmpty() && !searchFocused;
-            textPaint.setColor(showHint ? colorTextSub : colorTextMain); textPaint.setTextSize(24f); textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setColor(showHint ? colorTextSub : colorTextMain); textPaint.setTextSize(24f); textPaint.setTypeface(AppFont.get());
             Paint.FontMetrics fm = textPaint.getFontMetrics(); float textY = sCy - (fm.descent + fm.ascent) / 2f;
 
             canvas.save(); canvas.clipRect(searchRect.left + 45f, searchRect.top, searchRect.right - 10f, searchRect.bottom);
@@ -1594,11 +1595,11 @@ public class ClickGuiView extends View {
 
                 String title = activeAiSession.title == null || activeAiSession.title.trim().isEmpty()
                         ? t("New Chat", "新对话") : activeAiSession.title;
-                textPaint.setColor(colorTextMain); textPaint.setTextSize(34f); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                textPaint.setColor(colorTextMain); textPaint.setTextSize(34f); textPaint.setTypeface(AppFont.bold());
                 canvas.drawText(ellipsizeText(title, textPaint, langRect.left - 20f - (startX + 56f)), startX + 56f, startY, textPaint);
             } else {
                 aiBackRect.setEmpty();
-                textPaint.setColor(colorTextMain); textPaint.setTextSize(38f); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                textPaint.setColor(colorTextMain); textPaint.setTextSize(38f); textPaint.setTypeface(AppFont.bold());
                 canvas.drawText(t("AI Chats", "会话列表"), startX, startY, textPaint);
             }
         }
@@ -1647,11 +1648,11 @@ public class ClickGuiView extends View {
         // 横屏侧栏宽、竖屏侧栏窄：品牌名与副标题按侧栏实际宽度收字号，
         // 否则 34f 的 "EggyAuctionking" 在竖屏会溢出侧栏、压到顶栏的"外观"标题上（AGENTS.md: nothing is cut）。
         float maxW = Math.max(40f, sidebarRect.width() - 50f);
-        textPaint.setColor(colorTextMain); textPaint.setTextSize(34f); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        textPaint.setColor(colorTextMain); textPaint.setTextSize(34f); textPaint.setTypeface(AppFont.bold());
         float bw = textPaint.measureText("EggyAuctionking");
         if (bw > maxW) textPaint.setTextSize(34f * maxW / bw);
         canvas.drawText("EggyAuctionking", x, y, textPaint);
-        textPaint.setColor(colorTextSub); textPaint.setTextSize(16f); textPaint.setTypeface(Typeface.DEFAULT);
+        textPaint.setColor(colorTextSub); textPaint.setTextSize(16f); textPaint.setTypeface(AppFont.get());
         String sub = t("EggyAuctionking Assistant", "蛋仔拍卖王辅助");
         float sw = textPaint.measureText(sub);
         if (sw > maxW) textPaint.setTextSize(16f * maxW / sw);
@@ -1666,7 +1667,7 @@ public class ClickGuiView extends View {
                 canvas.drawRoundRect(categoryRects[i], 16f, 16f, paint); paint.clearShadowLayer();
             }
             
-            textPaint.setColor(isSelected ? colorTextMain : colorTextSub); textPaint.setTextSize(24f); textPaint.setTypeface(isSelected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            textPaint.setColor(isSelected ? colorTextMain : colorTextSub); textPaint.setTextSize(24f); textPaint.setTypeface(isSelected ? AppFont.bold() : AppFont.get());
             canvas.drawText(t(CAT_EN[i], CAT_ZH[i]), x + 60f, y + 8f, textPaint);
 
             // KitIcons.kt: chat (chatCircle) / visible (eye) / settingsGear (gear), Phosphor regular.
@@ -1703,10 +1704,10 @@ public class ClickGuiView extends View {
             avatarPaint.setColor(accentColor());
             canvas.drawCircle(ax, ay, ar, avatarPaint);
             String initial = uname.substring(0, 1).toUpperCase();
-            textPaint.setColor(Color.WHITE); textPaint.setTextSize(26f); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            textPaint.setColor(Color.WHITE); textPaint.setTextSize(26f); textPaint.setTypeface(AppFont.bold());
             Paint.FontMetrics ifm = textPaint.getFontMetrics();
             canvas.drawText(initial, ax - textPaint.measureText(initial) / 2f, ay - (ifm.descent + ifm.ascent) / 2f, textPaint);
-            textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setTypeface(AppFont.get());
         }
 
         textPaint.setColor(colorTextMain); textPaint.setTextSize(22f);
@@ -1790,10 +1791,10 @@ public class ClickGuiView extends View {
                 float scaleRatio = 1f;
 
                 // 截图里设置页的「外观」两字就是字号锚点：卡片标题锁定在它，二级菜单标题按它设置。
-                textPaint.setColor(colorTextMain); textPaint.setLockedTextSize(LOCKED_APPEARANCE_TITLE_PX * scaleRatio); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                textPaint.setColor(colorTextMain); textPaint.setLockedTextSize(LOCKED_APPEARANCE_TITLE_PX * scaleRatio); textPaint.setTypeface(AppFont.bold());
                 canvas.drawText(t(m.nameEn, m.nameZh), x + 30f, y + 55f * scaleRatio, textPaint);
 
-                textPaint.setColor(colorTextSub); textPaint.setTextSize(22f * scaleRatio); textPaint.setTypeface(Typeface.DEFAULT); 
+                textPaint.setColor(colorTextSub); textPaint.setTextSize(22f * scaleRatio); textPaint.setTypeface(AppFont.get()); 
                 String desc = t(m.descEn, m.descZh);
                 canvas.drawText(desc, x + 30f, y + 95f * scaleRatio, textPaint);
 
@@ -2237,7 +2238,7 @@ public class ClickGuiView extends View {
         paint.setColor(selected ? appAccentColor() : colorControlBg);
         canvas.drawRoundRect(r, 13f, 13f, paint); paint.clearShadowLayer();
         textPaint.setColor(selected ? Color.WHITE : colorTextMain);
-        textPaint.setTextSize(20f); textPaint.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        textPaint.setTextSize(20f); textPaint.setTypeface(selected ? AppFont.bold() : AppFont.get());
         textPaint.setTextAlign(Paint.Align.CENTER);
         Paint.FontMetrics fm = textPaint.getFontMetrics();
         canvas.drawText(label, r.centerX(), r.centerY() - (fm.descent + fm.ascent) / 2f, textPaint);
@@ -2271,7 +2272,7 @@ public class ClickGuiView extends View {
                 iconPaint.setStyle(Paint.Style.STROKE); iconPaint.setStrokeWidth(u(3.5f));
             }
             textPaint.setColor(sel ? currentRoles.onAccent : colorTextMain);
-            textPaint.setTextSize(18f); textPaint.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            textPaint.setTextSize(18f); textPaint.setTypeface(sel ? AppFont.bold() : AppFont.get());
             textPaint.setTextAlign(Paint.Align.CENTER);
             Paint.FontMetrics fm = textPaint.getFontMetrics();
             canvas.drawText(labels[i], r.centerX(), y + (icons != null ? 44f : h / 2f - (fm.descent + fm.ascent) / 2f), textPaint);
@@ -2281,12 +2282,12 @@ public class ClickGuiView extends View {
     }
 
     private void appSectionTitle(Canvas canvas, String title, float x, float y) {
-        textPaint.setColor(colorTextMain); textPaint.setTextSize(23f); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        textPaint.setColor(colorTextMain); textPaint.setTextSize(23f); textPaint.setTypeface(AppFont.bold());
         canvas.drawText(title, x, y, textPaint);
     }
 
     private void appSectionNote(Canvas canvas, String note, float x, float y, float maxW) {
-        textPaint.setColor(colorTextSub); textPaint.setTextSize(18f); textPaint.setTypeface(Typeface.DEFAULT);
+        textPaint.setColor(colorTextSub); textPaint.setTextSize(18f); textPaint.setTypeface(AppFont.get());
         int lines = 0;
         for (String line : wrapText(note, textPaint, maxW)) {
             if (lines >= 2) break;
@@ -2313,7 +2314,7 @@ public class ClickGuiView extends View {
             canvas.drawRoundRect(new RectF(r.left + 42f, r.top + 24f, r.right - 22f, r.top + 28f), 2f, 2f, paint);
             canvas.drawRoundRect(new RectF(r.left + 42f, r.top + 34f, r.right - 40f, r.top + 38f), 2f, 2f, paint);
             textPaint.setColor(pr.text1); textPaint.setTextSize(18f);
-            textPaint.setTypeface(ids[i] == appPack ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            textPaint.setTypeface(ids[i] == appPack ? AppFont.bold() : AppFont.get());
             canvas.drawText(ellipsizeText(packWords(ids[i]), textPaint, cw - 24f), r.left + 12f, r.top + 76f, textPaint);
             if (ids[i] == appPack) {
                 paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2.5f); paint.setColor(currentRoles.accent);
@@ -2353,7 +2354,7 @@ public class ClickGuiView extends View {
                 }
             }
             textPaint.setColor(currentRoles.text1); textPaint.setTextSize(17f);
-            textPaint.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            textPaint.setTypeface(sel ? AppFont.bold() : AppFont.get());
             canvas.drawText(ellipsizeText(accentWords(id), textPaint, cw - 46f), r.left + 42f,
                     r.centerY() - (textPaint.getFontMetrics().descent + textPaint.getFontMetrics().ascent) / 2f, textPaint);
             if (sel) {
@@ -2381,9 +2382,9 @@ public class ClickGuiView extends View {
             paint.setColor(pr.accent);
             canvas.drawRoundRect(new RectF(r.left + 14f, r.top + 14f, r.left + 44f, r.top + 44f), 8f, 8f, paint);
             textPaint.setColor(pr.text1); textPaint.setTextSize(20f);
-            textPaint.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            textPaint.setTypeface(sel ? AppFont.bold() : AppFont.get());
             canvas.drawText(styleWords(styles[i]), r.left + 56f, r.top + 36f, textPaint);
-            textPaint.setColor(pr.text2); textPaint.setTextSize(16f); textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setColor(pr.text2); textPaint.setTextSize(16f); textPaint.setTypeface(AppFont.get());
             String note = cornersWords(StyleResolver.spec(styles[i]).defaults.corners);
             canvas.drawText(note, r.left + 56f, r.top + 60f, textPaint);
             if (sel) {
@@ -2417,7 +2418,7 @@ public class ClickGuiView extends View {
                 canvas.drawRoundRect(new RectF(r.left + 12f, r.top + 12f, r.left + 48f, r.bottom - 12f), 9f, 9f, paint);
             }
             textPaint.setColor(sel ? currentRoles.text1 : currentRoles.text2);
-            textPaint.setTextSize(19f); textPaint.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            textPaint.setTextSize(19f); textPaint.setTypeface(sel ? AppFont.bold() : AppFont.get());
             canvas.drawText(ellipsizeText(label, textPaint, cw - 68f), r.left + 58f,
                     r.centerY() - (textPaint.getFontMetrics().descent + textPaint.getFontMetrics().ascent) / 2f, textPaint);
             if (sel) {
@@ -2475,7 +2476,7 @@ public class ClickGuiView extends View {
             paint.setColor(sel ? appAccentColor() : colorControlBg);
             canvas.drawRoundRect(r, 22f, 22f, paint);
             textPaint.setColor(sel ? currentRoles.onAccent : colorTextSub);
-            textPaint.setTextSize(20f); textPaint.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            textPaint.setTextSize(20f); textPaint.setTypeface(sel ? AppFont.bold() : AppFont.get());
             textPaint.setTextAlign(Paint.Align.CENTER);
             Paint.FontMetrics fm = textPaint.getFontMetrics();
             canvas.drawText(tabs[i], r.centerX(), r.centerY() - (fm.descent + fm.ascent) / 2f, textPaint);
@@ -2619,7 +2620,7 @@ public class ClickGuiView extends View {
             canvas.drawRoundRect(preview, 16f, 16f, paint);
             drawGlassHighlight(canvas, preview, 16f);
             textPaint.setColor(colorTextMain); textPaint.setTextSize(22f * appTextSize.factor);
-            textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setTypeface(AppFont.get());
             canvas.drawText(t("Aa  The quick brown fox", "Aa  外观文字预览"), x + 20f, y + 42f, textPaint);
             textPaint.setColor(colorTextSub); textPaint.setTextSize(17f);
             canvas.drawText(t("Preview of the selected text size", "所选文字大小的预览效果"), x + 20f, y + 72f, textPaint);
@@ -2696,7 +2697,7 @@ public class ClickGuiView extends View {
             canvas.clipRect(-10000f, listTop, 10000f, listBottom + 60f);
             if (count == 0) {
                 String hint = t("No chats yet. Tap + to start.", "暂无会话，点击右下角 + 新建对话");
-                textPaint.setColor(colorTextSub); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Body) * listScale); textPaint.setTypeface(Typeface.DEFAULT);
+                textPaint.setColor(colorTextSub); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Body) * listScale); textPaint.setTypeface(AppFont.get());
                 textPaint.setTextAlign(Paint.Align.CENTER);
                 Paint.FontMetrics fm = textPaint.getFontMetrics();
                 canvas.drawText(hint, contentLeft + contentW / 2f, (listTop + listBottom) / 2f - (fm.descent + fm.ascent) / 2f, textPaint);
@@ -2748,15 +2749,15 @@ public class ClickGuiView extends View {
                 preview = preview.replace("\n", " ");
 
                 String time = relativeTime(sess.updatedAt);
-                textPaint.setColor(colorTextSub); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Caption) * listScale); textPaint.setTypeface(Typeface.DEFAULT);
+                textPaint.setColor(colorTextSub); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Caption) * listScale); textPaint.setTypeface(AppFont.get());
                 float timeW = textPaint.measureText(time);
                 canvas.drawText(time, contentRight - 70f * listScale - timeW, y + 38f * listScale, textPaint);
 
-                textPaint.setColor(colorTextMain); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.RowTitle) * listScale); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                textPaint.setColor(colorTextMain); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.RowTitle) * listScale); textPaint.setTypeface(AppFont.bold());
                 float maxTitleW = Math.max(60f * listScale, (contentRight - 70f * listScale - 14f * listScale - timeW) - (contentLeft + 26f * listScale));
                 canvas.drawText(ellipsizeText(title, textPaint, Math.min(maxTitleW, contentW - 150f * listScale)), contentLeft + 26f * listScale, y + 38f * listScale, textPaint);
 
-                textPaint.setColor(colorTextSub); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Secondary) * listScale); textPaint.setTypeface(Typeface.DEFAULT);
+                textPaint.setColor(colorTextSub); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Secondary) * listScale); textPaint.setTypeface(AppFont.get());
                 canvas.drawText(ellipsizeText(preview, textPaint, contentW - 150f * listScale), contentLeft + 26f * listScale, y + 66f * listScale, textPaint);
 
                 float cy = y + rowH / 2f;
@@ -2852,22 +2853,22 @@ public class ClickGuiView extends View {
                 paint.setColor(canSteer ? colorAccent : colorSwitchBg);
                 canvas.drawRoundRect(aiSendRect, u(14f), u(14f), paint);
                 textPaint.setColor(canSteer ? Color.WHITE : colorTextSub);
-                textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(AppFont.bold());
                 Paint.FontMetrics stfm = textPaint.getFontMetrics();
                 canvas.drawText(ellipsizeText(steerText, textPaint, aiSendRect.width() - u(12f)),
                         aiSendRect.centerX() - Math.min(textPaint.measureText(steerText), aiSendRect.width() - u(12f)) / 2f,
                         aiSendRect.centerY() - (stfm.descent + stfm.ascent) / 2f, textPaint);
-                textPaint.setTypeface(Typeface.DEFAULT);
+                textPaint.setTypeface(AppFont.get());
             } else {
                 paint.setColor(canSend ? colorAccent : colorSwitchBg);
                 canvas.drawRoundRect(aiSendRect, u(14f), u(14f), paint);
                 String sendText = t("Send", "发送");
                 textPaint.setColor(canSend ? Color.WHITE : colorTextSub);
-                textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button)); textPaint.setTypeface(AppFont.bold());
                 Paint.FontMetrics sfm = textPaint.getFontMetrics();
                 canvas.drawText(sendText, aiSendRect.centerX() - textPaint.measureText(sendText) / 2f,
                         aiSendRect.centerY() - (sfm.descent + sfm.ascent) / 2f, textPaint);
-                textPaint.setTypeface(Typeface.DEFAULT);
+                textPaint.setTypeface(AppFont.get());
             }
             canvas.restore();
             if (replyRunning && !aiStopButtonRect.isEmpty()) {
@@ -2878,12 +2879,12 @@ public class ClickGuiView extends View {
                 String stopText = ComposerChrome.stopCopy(isEnglish);
                 textPaint.setColor(Color.WHITE);
                 textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Button));
-                textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                textPaint.setTypeface(AppFont.bold());
                 Paint.FontMetrics zfm = textPaint.getFontMetrics();
                 canvas.drawText(stopText,
                         aiStopButtonRect.centerX() - textPaint.measureText(stopText) / 2f,
                         aiStopButtonRect.centerY() - (zfm.descent + zfm.ascent) / 2f, textPaint);
-                textPaint.setTypeface(Typeface.DEFAULT);
+                textPaint.setTypeface(AppFont.get());
             }
             if (trans) canvas.restore();
         }
@@ -3177,7 +3178,7 @@ public class ClickGuiView extends View {
      *  不再用 lines.size()*lineH 这类写死的算式预估卡片高度。 */
     private void setupGrid(AiBubble b, String key, List<String> lines, TypeRoles.Role role, float availW) {
         if (lines == null || lines.isEmpty()) return;
-        textPaint.setTextSize(TypeRoles.hostSize(role)); textPaint.setTypeface(Typeface.DEFAULT);
+        textPaint.setTextSize(TypeRoles.hostSize(role)); textPaint.setTypeface(AppFont.get());
         float lh = TypeRoles.hostLineHeight(role);
         float[] widths = new float[lines.size()];
         float[] heights = new float[lines.size()];
@@ -3199,7 +3200,7 @@ public class ClickGuiView extends View {
         if (e == null) { e = new MsgLayout(); aiLayoutCache.put(m, e); }
         if (e.lines == null || e.width != maxW || e.textSize != ts
                 || e.content == null || !e.content.equals(content)) {
-            textPaint.setTextSize(ts); textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setTextSize(ts); textPaint.setTypeface(AppFont.get());
             e.content = content; e.width = maxW; e.textSize = ts;
             e.lines = wrapText(content, textPaint, maxW);
             e.textW = 0f;
@@ -3216,7 +3217,7 @@ public class ClickGuiView extends View {
         if (e == null) { e = new MsgLayout(); aiLayoutCache.put(m, e); }
         if (e.detailLines == null || e.detailW != maxW || e.detailArgs != args || e.detailRes != res
                 || e.detailArgsLen != args.length() || e.detailResLen != res.length()) {
-            textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Mono)); textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Mono)); textPaint.setTypeface(AppFont.get());
             e.detailArgs = args; e.detailRes = res;
             e.detailArgsLen = args.length(); e.detailResLen = res.length(); e.detailW = maxW;
             e.detailLines = wrapText(toolDetailRaw(m), textPaint, maxW);
@@ -3250,7 +3251,7 @@ public class ClickGuiView extends View {
                                  boolean mono, int accentColor) {
         if (b.gridRows == null || b.gridRows.isEmpty()) return;
         int oldAlpha = textPaint.getAlpha();
-        textPaint.setTypeface(mono ? Typeface.MONOSPACE : Typeface.DEFAULT);
+        textPaint.setTypeface(mono ? AppFont.mono() : AppFont.get());
         textPaint.setTextSize(TypeRoles.hostSize(role));
         float yy = y;
         for (int i = 0; i < b.gridRows.size(); i++) {
@@ -3268,7 +3269,7 @@ public class ClickGuiView extends View {
             yy += row.height * p;   // 与 AdaptiveGrid.height 同一套自适应累加，内容不会画到卡外
         }
         textPaint.setAlpha(oldAlpha);
-        textPaint.setTypeface(Typeface.DEFAULT);
+        textPaint.setTypeface(AppFont.get());
     }
 
     private void drawAiMessages(Canvas canvas, AIChatStore.Session sess, float left, float right, float top, float bottom) {
@@ -3353,7 +3354,7 @@ public class ClickGuiView extends View {
                     && nowMs - aiBusyEndedAt < tickSpring && !hasActiveTool && !hasStreamingText;
             if (busyNow || busySettling) {
                 textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Secondary));
-                textPaint.setTypeface(Typeface.DEFAULT);
+                textPaint.setTypeface(AppFont.get());
                 float bw = textPaint.measureText(t("Thinking", "正在思考")) + u(24f);
                 AiBubble tb = new AiBubble(new ArrayList<String>(), bw, stepRowHeight(),
                         true, "thinking@busy", false);
@@ -3400,7 +3401,7 @@ public class ClickGuiView extends View {
 
         if (sess == null || (bubbles.isEmpty() && !sess.busy)) {
             String hint = t("Type a message to start this chat.", "输入消息，开始这场对话。");
-            textPaint.setColor(colorTextSub); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Body)); textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setColor(colorTextSub); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Body)); textPaint.setTypeface(AppFont.get());
             textPaint.setTextAlign(Paint.Align.CENTER);
             Paint.FontMetrics fm = textPaint.getFontMetrics();
             canvas.drawText(hint, left + (right - left) / 2f, (top + bottom) / 2f - (fm.descent + fm.ascent) / 2f, textPaint);
@@ -3596,7 +3597,7 @@ public class ClickGuiView extends View {
                             : (b.error ? (isLightTheme ? Color.parseColor("#B3261E") : Color.parseColor("#FF8A8A"))
                             : colorTextMain);
                     textPaint.setColor(txt);
-                    textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Body)); textPaint.setTypeface(Typeface.DEFAULT);
+                    textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Body)); textPaint.setTypeface(AppFont.get());
                     float ly = bubbleTop + padY + lineH * 0.75f;
                     for (String line : b.lines) {
                         if (ly > bottom + lineH) break;
@@ -3685,7 +3686,7 @@ public class ClickGuiView extends View {
                 light == null || light.last, gscale, showTick ? currentRoles.success : 0, false);
         iconPaint.setStyle(Paint.Style.STROKE); iconPaint.setStrokeWidth(u(3.5f));
         textPaint.setColor(currentRoles.text1); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Secondary));
-        textPaint.setTypeface(Typeface.DEFAULT);
+        textPaint.setTypeface(AppFont.get());
         Paint.FontMetrics fm = textPaint.getFontMetrics();
         canvas.drawText(busyStep ? t("Thinking", "正在思考") : t("Thought", "已思考"),
                 x, nodeY - (fm.descent + fm.ascent) / 2f, textPaint);
@@ -3710,7 +3711,7 @@ public class ClickGuiView extends View {
         iconPaint.setStyle(Paint.Style.STROKE); iconPaint.setStrokeWidth(u(3.5f));
         String label = b.fold ? b.foldLine.label : b.groupTitle;
         textPaint.setColor(currentRoles.text2); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Secondary));
-        textPaint.setTypeface(Typeface.DEFAULT);
+        textPaint.setTypeface(AppFont.get());
         Paint.FontMetrics fm = textPaint.getFontMetrics();
         float baseY = nodeY - (fm.descent + fm.ascent) / 2f;
         // Measure the label at its OWN (19f) size before switching to the note's 16f: measuring
@@ -3766,7 +3767,7 @@ public class ClickGuiView extends View {
         float secondW = Math.max(0f, endLeft - secondLeft);
         boolean quiet = KitStepRules.quietTitle(view.status);
         textPaint.setColor(quiet ? currentRoles.text2 : currentRoles.text1);
-        textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Secondary)); textPaint.setTypeface(Typeface.DEFAULT);
+        textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Secondary)); textPaint.setTypeface(AppFont.get());
         Paint.FontMetrics fm = textPaint.getFontMetrics();
         float baseY = nodeY - (fm.descent + fm.ascent) / 2f;
         boolean shell = KitStepRules.shellLine(view);
@@ -3785,19 +3786,19 @@ public class ClickGuiView extends View {
         String subject = KitStepRules.redacted(view.subject);
         String detail = KitStepRules.redacted(view.detail);
         if (shell && b.expanded) {
-            textPaint.setTypeface(Typeface.MONOSPACE);
+            textPaint.setTypeface(AppFont.mono());
             canvas.drawText(ellipsizeText(subject, textPaint, Math.max(u(40f), wordsRight - x - u(20f))),
                     x, baseY, textPaint);
-            textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setTypeface(AppFont.get());
         } else {
             canvas.drawText(ellipsizeText(view.title, textPaint, Math.max(u(40f), titleW)), x, baseY, textPaint);
             if (b.expanded) {
                 String second = view.subject != null && !view.subject.isEmpty() ? subject : detail;
                 if (second != null && !second.isEmpty() && secondW > 20f) {
                     textPaint.setColor(currentRoles.text2); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Mono));
-                    if (view.subject != null && !view.subject.isEmpty()) textPaint.setTypeface(Typeface.MONOSPACE);
+                    if (view.subject != null && !view.subject.isEmpty()) textPaint.setTypeface(AppFont.mono());
                     canvas.drawText(ellipsizeText(second, textPaint, secondW), secondLeft, baseY, textPaint);
-                    textPaint.setTypeface(Typeface.DEFAULT);
+                    textPaint.setTypeface(AppFont.get());
                 }
             }
         }
@@ -4041,7 +4042,7 @@ public class ClickGuiView extends View {
                         Appearance.MotionTokens.SPINNER_LAP, 1f) * ComposerChrome.WORKING_FULL_TURN : 0f;
         canvas.drawArc(markBox, -90f + turn, ComposerChrome.WORKING_ARC_SWEEP, false, paint);
         textPaint.setColor(currentRoles.text2); textPaint.setTextSize(TypeRoles.hostSize(TypeRoles.Role.Secondary));
-        textPaint.setTypeface(Typeface.DEFAULT);
+        textPaint.setTypeface(AppFont.get());
         Paint.FontMetrics fm = textPaint.getFontMetrics();
         String working = t("Working...", "工作中…");
         float wordsX = markCx + markR + u(Appearance.Space.S2);
@@ -4375,7 +4376,7 @@ public class ClickGuiView extends View {
             textPaint.setColor(textColors[i]);
             textPaint.setAlpha(alpha);
             textPaint.setTextSize(22f);
-            textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setTypeface(AppFont.get());
             Paint.FontMetrics fm = textPaint.getFontMetrics();
             canvas.drawText(labels[i], x + pad + 54f, cy - (fm.descent + fm.ascent) / 2f, textPaint);
 
@@ -4973,10 +4974,10 @@ public class ClickGuiView extends View {
 
         if (activePanelModule != null) {
             float x = rightPanelRect.left + 30f; float y = rightPanelRect.top + 60f;
-            textPaint.setColor(colorTextMain); textPaint.setTextSize(40f); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            textPaint.setColor(colorTextMain); textPaint.setTextSize(40f); textPaint.setTypeface(AppFont.bold());
             canvas.drawText(t(activePanelModule.nameEn, activePanelModule.nameZh), x, y, textPaint);
             
-            textPaint.setColor(colorAccent); textPaint.setTextSize(20f); textPaint.setTypeface(Typeface.DEFAULT);
+            textPaint.setColor(colorAccent); textPaint.setTextSize(20f); textPaint.setTypeface(AppFont.get());
             canvas.drawText(t("Configuration", "模块参数配置"), x, y + 30f, textPaint);
 
             canvas.save();
@@ -5011,7 +5012,7 @@ public class ClickGuiView extends View {
                     paint.setColor(inputBgColor());
                     canvas.drawRoundRect(new RectF(sEndX - valBoxWidth, sliderY, sEndX, sliderY + 36f), 8f, 8f, paint);
                     String valStr = String.valueOf((int)cp.hue);
-                    textPaint.setColor(colorTextMain); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                    textPaint.setColor(colorTextMain); textPaint.setTypeface(AppFont.bold());
                     canvas.drawText(valStr, sEndX - valBoxWidth/2f - textPaint.measureText(valStr)/2f, valTextY, textPaint);
 
                     LinearGradient lg = new LinearGradient(contentX, trackTop, trackEndX, trackTop, new int[]{Color.RED, Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA, Color.RED}, null, Shader.TileMode.CLAMP);
@@ -5026,7 +5027,7 @@ public class ClickGuiView extends View {
                     paint.setColor(inputBgColor());
                     canvas.drawRoundRect(new RectF(sEndX - valBoxWidth, sliderY, sEndX, sliderY + 36f), 8f, 8f, paint);
                     String valStr = String.valueOf(sl.val);
-                    textPaint.setColor(colorTextMain); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                    textPaint.setColor(colorTextMain); textPaint.setTypeface(AppFont.bold());
                     canvas.drawText(valStr, sEndX - valBoxWidth/2f - textPaint.measureText(valStr)/2f, valTextY, textPaint);
 
                     paint.setColor(colorControlBg);
@@ -5046,7 +5047,7 @@ public class ClickGuiView extends View {
             } else if (s instanceof Mode) {
                 Mode md = (Mode) s;
                 float mY = curY + 20f;
-                textPaint.setColor(colorTextSub); textPaint.setTextSize(22f); textPaint.setTypeface(Typeface.DEFAULT);
+                textPaint.setColor(colorTextSub); textPaint.setTextSize(22f); textPaint.setTypeface(AppFont.get());
                 canvas.drawText(t(md.nameEn, md.nameZh), contentX, mY, textPaint);
 
                 int cols = inSidePanel ? 2 : 3;
@@ -5076,7 +5077,7 @@ public class ClickGuiView extends View {
                 float off = inSidePanel ? rightPanelScrollY : scrollY;
                 float fY = curY + 22f;
                 s.hitbox.set(contentX - 20f, curY + 4f + off, contentX + contentW + 20f, curY + 90f + off);
-                textPaint.setColor(colorTextSub); textPaint.setTextSize(22f); textPaint.setTypeface(Typeface.DEFAULT);
+                textPaint.setColor(colorTextSub); textPaint.setTextSize(22f); textPaint.setTypeface(AppFont.get());
                 canvas.drawText(t(tf.nameEn, tf.nameZh), contentX, fY, textPaint);
 
                 float boxL = contentX, boxR = contentX + contentW, boxT = fY + 14f, boxB = boxT + 44f;
@@ -5093,14 +5094,14 @@ public class ClickGuiView extends View {
                 boolean empty = shown.isEmpty();
                 if (empty) shown = t(tf.hintEn, tf.hintZh);
                 textPaint.setColor(empty ? colorTextSub : colorTextMain);
-                textPaint.setTextSize(20f); textPaint.setTypeface(Typeface.DEFAULT);
+                textPaint.setTextSize(20f); textPaint.setTypeface(AppFont.get());
                 canvas.drawText(ellipsizeText(shown, textPaint, boxR - boxL - 28f), boxL + 14f, boxT + 29f, textPaint);
                 curY += 90f;
             } else if (s instanceof ModelSelector) {
                 ModelSelector ms = (ModelSelector) s;
                 float off = inSidePanel ? rightPanelScrollY : scrollY;
                 float mLabelY = curY + 23f;
-                textPaint.setColor(colorTextSub); textPaint.setTextSize(22f); textPaint.setTypeface(Typeface.DEFAULT);
+                textPaint.setColor(colorTextSub); textPaint.setTextSize(22f); textPaint.setTypeface(AppFont.get());
                 canvas.drawText(t(ms.nameEn, ms.nameZh), contentX, mLabelY, textPaint);
 
                 float refreshW = 116f;
@@ -5114,7 +5115,7 @@ public class ClickGuiView extends View {
                     postInvalidateOnAnimation();
                 } else {
                     String refreshText = t("Refresh Models", "刷新模型");
-                    textPaint.setColor(colorAccent); textPaint.setTextSize(20f); textPaint.setTypeface(Typeface.DEFAULT);
+                    textPaint.setColor(colorAccent); textPaint.setTextSize(20f); textPaint.setTypeface(AppFont.get());
                     canvas.drawText(refreshText, ms.refreshRect.right - textPaint.measureText(refreshText), mLabelY, textPaint);
                 }
 
@@ -5127,7 +5128,7 @@ public class ClickGuiView extends View {
                 boolean selected = AIConfig.model != null && !AIConfig.model.trim().isEmpty();
                 String modelText = selected ? AIConfig.model : t("Tap to choose a model", "点击选择模型");
                 textPaint.setColor(selected ? colorTextMain : colorTextSub);
-                textPaint.setTextSize(20f); textPaint.setTypeface(Typeface.DEFAULT);
+                textPaint.setTextSize(20f); textPaint.setTypeface(AppFont.get());
                 canvas.drawText(ellipsizeText(modelText, textPaint, contentW - 28f), contentX + 14f, boxT + 31f, textPaint);
                 curY += 110f;
             }

@@ -8,6 +8,7 @@ import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.view.MotionEvent;
 import android.view.View;
+import com.pixelsight.gui.theme.AppFont;
 
 public class FloatingButtonView extends View {
 
@@ -24,7 +25,7 @@ public class FloatingButtonView extends View {
         // 跟随当前主题强调色
         textPaint.setColor(ClickGuiView.accentColor()); 
         textPaint.setTextSize(140f);
-        textPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD_ITALIC));
+        textPaint.setTypeface(AppFont.bold());
 
         // 呼吸灯辉光动画
         ValueAnimator breathAnim = ValueAnimator.ofFloat(15f, 40f);

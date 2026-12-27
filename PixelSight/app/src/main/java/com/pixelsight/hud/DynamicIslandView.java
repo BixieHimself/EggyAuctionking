@@ -21,6 +21,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import com.pixelsight.gui.theme.AppFont;
 
 public class DynamicIslandView extends View {
     private Paint paint, textPaint, iconPaint;
@@ -295,7 +296,7 @@ public class DynamicIslandView extends View {
             textPaint.setColor(ClickGuiView.themeTextMain());
             textPaint.setTextSize(19f); textPaint.setAlpha((int) (255 * alpha));
             // 品牌胶囊同样用系统粗体；青年体只用在登录页开机动画的品牌英文上。
-            textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            textPaint.setTypeface(AppFont.bold());
             String uname = "Ai Bot";
             float maxU = pillRect.width() - 120f; if (maxU < 40f) maxU = 40f;
             float uw = textPaint.measureText(uname);
@@ -323,7 +324,7 @@ public class DynamicIslandView extends View {
             textPaint.setColor(ClickGuiView.themeTextMain());
             textPaint.setAlpha((int)(255 * a));
             textPaint.setTextSize(22f);
-            textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            textPaint.setTypeface(AppFont.bold());
             Paint.FontMetrics fm = textPaint.getFontMetrics();
             String phrase = aiDisplayPhrase(ai.phrase);
             float maxPhraseW = pillRect.right - 24f - (dotX + 24f);
@@ -341,7 +342,7 @@ public class DynamicIslandView extends View {
             float itemY = pillRect.top + 45f;
             for (IslandNotif n : queue) {
                 textPaint.setColor(ClickGuiView.themeTextMain());
-                textPaint.setTextSize(32f); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                textPaint.setTextSize(32f); textPaint.setTypeface(AppFont.bold());
                 textPaint.setAlpha((int)(255 * animProgress));
                 
                 float iconX = pillRect.left + 50f;

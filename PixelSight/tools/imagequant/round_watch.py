@@ -70,6 +70,9 @@ WATCHER_TRANSITIONS = [
      "dest": "first_round_seen"},
     {"trigger": "first_round_gone", "source": "first_round_seen", "dest": "running"},
     {"trigger": "see_end", "source": "running", "dest": "settling"},
+    # 宽松开局：判断程序第一次调框架工具即可直接进 running，不必等 0.png 命中+字消失
+    {"trigger": "_mark_running", "source": ["waiting_first_round", "first_round_seen"],
+     "dest": "running"},
     {"trigger": "go_appraisal", "source": "settling", "dest": "appraising"},
     {"trigger": "play_again", "source": "*", "dest": "waiting_first_round"},
     {"trigger": "reset_state", "source": "*", "dest": "waiting_first_round"},
@@ -125,6 +128,8 @@ class RoundWatcher:
         self._speed_clicked = False
         self._again_clicked = False
         self._gone_count = 0
+        self._start_emitted = False          # start 事件只推一次，两条开局路径共用
+        self._started_by: str | None = None  # 谁拉起的整局：first_round / ai_first_call
         self.events: list[dict] = []
         self.last_error: str | None = None
         self.last_ocr: dict = {}
@@ -153,6 +158,27 @@ class RoundWatcher:
         self.running = False
         return self
 
+    def mark_started(self, *, source: str = "ai_first_call") -> dict:
+        """宽松开局：判断程序第一次调框架工具即视为已开局，一直维持到结算。
+
+        不再以「0.png 第1轮模板命中 + 连续两次不命中确认字消失」作为唯一门槛；
+        模板路径原样保留，两条路谁先到算谁。标记幂等：已在 running / settling /
+        appraising 就什么都不做，直到「再来一局」回卷后才允许下一局再标。
+        """
+        if self.state not in ("waiting_first_round", "first_round_seen"):
+            return {"changed": False, "state": self.state,
+                    "started_by": self._started_by, "detail": "已在整局/结算中，无需重复标记"}
+        self._mark_running()
+        self._started_by = source
+        ev = None
+        if not self._start_emitted:
+            ev = self._emit(
+                EV_START, "判断程序首次调用框架工具，已开局（宽松开局，不等第1轮模板）",
+                source_png="0.png", started_by=source)
+            self._start_emitted = True
+        return {"changed": True, "state": self.state, "started_by": source,
+                "recognition_awake": self.recognition_awake, "event": ev}
+
     def _rewind(self) -> None:
         self.play_again()
         self._last_right_text = ""
@@ -160,6 +186,8 @@ class RoundWatcher:
         self._speed_clicked = False
         self._again_clicked = False
         self._gone_count = 0
+        self._start_emitted = False
+        self._started_by = None
         self.last_ocr = {}
         self.fw.ocr_scope.sleep()
 
@@ -271,9 +299,12 @@ class RoundWatcher:
                 self._gone_count += 1
                 if self._gone_count >= FIRST_ROUND_GONE_CONFIRM:
                     self.first_round_gone()
-                    emitted.append(self._emit(
-                        EV_START, "第1轮的字消失了，0.png 休眠，开始",
-                        source_png="0.png"))
+                    self._started_by = "first_round"
+                    if not self._start_emitted:
+                        emitted.append(self._emit(
+                            EV_START, "第1轮的字消失了，0.png 休眠，开始",
+                            source_png="0.png", started_by="first_round"))
+                        self._start_emitted = True
             return {"ran": True, "state": self.state,
                     "recognition_awake": self.recognition_awake,
                     "detail": "等第1轮的字消失（图片匹配）",
@@ -349,6 +380,8 @@ class RoundWatcher:
             "state": self.state,
             "zero_awake": self.zero_awake,
             "recognition_awake": self.recognition_awake,
+            "started_by": self._started_by,
+            "start_emitted": self._start_emitted,
             "blue_awake": self.blue_awake,
             "mid_blue": "检测中" if self.state == "settling" else "休眠",
             "right_blue": "检测中" if self.state == "appraising" else "休眠",

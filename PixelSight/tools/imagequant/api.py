@@ -1240,6 +1240,14 @@ class Framework(metaclass=PublicFrameworkMeta):
         self.round_watcher.start(auto_tick=auto_tick)
         return self.round_watcher.state_dict()
 
+    def mark_session_started(self, *, source: str = "ai_first_call") -> dict:
+        """宽松开局：判断程序第一次调框架工具后标记已开局，一直维持到结算/再来一局。
+
+        不以 0.png 第1轮模板命中为唯一门槛；模板路径仍保留、并行生效，谁先到算谁。
+        对外接口自始至终开放，这里只改每帧自动识别的休眠总闸。
+        """
+        return self.round_watcher.mark_started(source=source)
+
     def stop_round_watcher(self) -> dict:
         self.round_watcher.stop()
         return self.round_watcher.state_dict()

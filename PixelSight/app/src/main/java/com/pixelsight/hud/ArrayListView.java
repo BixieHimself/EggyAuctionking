@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.pixelsight.gui.theme.AppFont;
 
 public class ArrayListView extends View {
     private Paint textPaint, tagPaint, bgPaint, linePaint;
@@ -47,12 +48,12 @@ public class ArrayListView extends View {
         int font = ((ClickGuiView.Mode) arrayListMod.settings.get(8)).current; 
         int showTags = ((ClickGuiView.Mode) arrayListMod.settings.get(9)).current; 
         
-        Typeface tf = Typeface.DEFAULT_BOLD;
+        Typeface tf = AppFont.bold();
         textPaint.setAntiAlias(true); tagPaint.setAntiAlias(true);
-        if (font == 1) tf = Typeface.SERIF; 
-        else if (font == 2) tf = Typeface.MONOSPACE;
+        if (font == 1) tf = AppFont.get(); 
+        else if (font == 2) tf = AppFont.mono();
         else if (font == 3) {
-            tf = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD);
+            tf = AppFont.bold();
             textPaint.setAntiAlias(false); tagPaint.setAntiAlias(false); 
         }
         textPaint.setTypeface(tf); textPaint.setTextSize(ClickGuiView.scaledTextSize(36f));

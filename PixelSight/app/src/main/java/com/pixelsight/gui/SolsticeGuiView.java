@@ -20,6 +20,7 @@ import android.view.animation.OvershootInterpolator;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.pixelsight.gui.theme.AppFont;
 
 public class SolsticeGuiView extends View {
 
@@ -173,7 +174,7 @@ public class SolsticeGuiView extends View {
                 
                 if (w.categoryIndex == -1) {
                     float hubY = mY + 20f;
-                    textPaint.setColor(isLight ? Color.parseColor("#55555A") : Color.parseColor("#A0A0A5")); textPaint.setTextSize(20f); textPaint.setTypeface(Typeface.DEFAULT);
+                    textPaint.setColor(isLight ? Color.parseColor("#55555A") : Color.parseColor("#A0A0A5")); textPaint.setTextSize(20f); textPaint.setTypeface(AppFont.get());
                     canvas.drawText(ClickGuiView.isEnglish ? "GUI Framework" : "GUI 框架", w.x + 20f, hubY, textPaint);
                     drawHubBtn(canvas, new RectF(w.x + 20f, hubY + 15f, w.x + wWidth/2f - 5f, hubY + 60f), "Aui", ClickGuiView.guiMode == 0);
                     drawHubBtn(canvas, new RectF(w.x + wWidth/2f + 5f, hubY + 15f, w.x + wWidth - 20f, hubY + 60f), "Bui", ClickGuiView.guiMode == 1);
@@ -215,7 +216,7 @@ public class SolsticeGuiView extends View {
                             }
                             
                             textPaint.setColor(m.animProgress > 0.5f ? ClickGuiView.accentColor() : (isLight ? Color.parseColor("#1C1C1E") : Color.WHITE));
-                            textPaint.setTextSize(26f); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                            textPaint.setTextSize(26f); textPaint.setTypeface(AppFont.bold());
                             canvas.drawText(ClickGuiView.isEnglish ? m.nameEn : m.nameZh, w.x + 35f, mY + 40f, textPaint);
 
                             if (m.hasSettings) {
@@ -249,7 +250,7 @@ public class SolsticeGuiView extends View {
                                         s.hitbox.set(w.x + 20f, sliderY - 20f + w.scrollY, sEndX + 15f, sliderY + 30f + w.scrollY);
 
                                         textPaint.setColor(isLight ? Color.parseColor("#55555A") : Color.parseColor("#A0A0A5"));
-                                        textPaint.setTextSize(20f); textPaint.setTypeface(Typeface.DEFAULT);
+                                        textPaint.setTextSize(20f); textPaint.setTypeface(AppFont.get());
                                         canvas.drawText(ClickGuiView.isEnglish ? s.nameEn : s.nameZh, w.x + 20f, sliderY, textPaint);
 
                                         float trackTop = sliderY + 8f; float trackBottom = sliderY + 20f; 
@@ -260,7 +261,7 @@ public class SolsticeGuiView extends View {
                                             paint.setColor(isLight ? Color.parseColor("#E5E5EA") : Color.parseColor("#1B1B1E"));
                                             canvas.drawRoundRect(new RectF(sEndX - valBoxWidth, sliderY-5f, sEndX, sliderY + 25f), 6f, 6f, paint);
                                             String valStr = String.valueOf((int)cp.hue);
-                                            textPaint.setColor(isLight ? Color.parseColor("#1C1C1E") : Color.WHITE); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                                            textPaint.setColor(isLight ? Color.parseColor("#1C1C1E") : Color.WHITE); textPaint.setTypeface(AppFont.bold());
                                             canvas.drawText(valStr, sEndX - valBoxWidth/2f - textPaint.measureText(valStr)/2f, sliderY + 15f, textPaint);
 
                                             LinearGradient lg = new LinearGradient(w.x+20f, trackTop, trackEndX, trackTop, new int[]{Color.RED, Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA, Color.RED}, null, Shader.TileMode.CLAMP);
@@ -275,7 +276,7 @@ public class SolsticeGuiView extends View {
                                             paint.setColor(isLight ? Color.parseColor("#E5E5EA") : Color.parseColor("#2A2B30"));
                                             canvas.drawRoundRect(new RectF(sEndX - valBoxWidth, sliderY-5f, sEndX, sliderY + 25f), 6f, 6f, paint);
                                             String valStr = String.valueOf(sl.val);
-                                            textPaint.setColor(isLight ? Color.parseColor("#1C1C1E") : Color.WHITE); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+                                            textPaint.setColor(isLight ? Color.parseColor("#1C1C1E") : Color.WHITE); textPaint.setTypeface(AppFont.bold());
                                             canvas.drawText(valStr, sEndX - valBoxWidth/2f - textPaint.measureText(valStr)/2f, sliderY + 15f, textPaint);
 
                                             paint.setColor(isLight ? Color.parseColor("#E5E5EA") : Color.parseColor("#1B1B1E")); 
@@ -290,7 +291,7 @@ public class SolsticeGuiView extends View {
                                     } else if (s instanceof ClickGuiView.Mode) {
                                         ClickGuiView.Mode md = (ClickGuiView.Mode) s;
                                         float modeY = cY + 15f; 
-                                        textPaint.setColor(isLight ? Color.parseColor("#55555A") : Color.parseColor("#A0A0A5")); textPaint.setTextSize(20f); textPaint.setTypeface(Typeface.DEFAULT);
+                                        textPaint.setColor(isLight ? Color.parseColor("#55555A") : Color.parseColor("#A0A0A5")); textPaint.setTextSize(20f); textPaint.setTypeface(AppFont.get());
                                         canvas.drawText(ClickGuiView.isEnglish ? md.nameEn : md.nameZh, w.x + 20f, modeY, textPaint);
 
                                         float bX = w.x + 20f; float btnY = modeY + 10f;
@@ -326,7 +327,7 @@ public class SolsticeGuiView extends View {
             canvas.drawRoundRect(w.headerRect, 15f, 15f, paint);
 
             textPaint.setColor(isLight ? Color.parseColor("#1C1C1E") : Color.WHITE);
-            textPaint.setTextSize(30f); textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+            textPaint.setTextSize(30f); textPaint.setTypeface(AppFont.bold());
             canvas.drawText(ClickGuiView.isEnglish ? w.nameEn : w.nameZh, w.x + 20f, w.y + 40f, textPaint);
 
             iconPaint.setColor(isLight ? Color.parseColor("#1C1C1E") : Color.WHITE);

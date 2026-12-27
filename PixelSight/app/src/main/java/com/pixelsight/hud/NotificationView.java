@@ -11,6 +11,7 @@ import com.pixelsight.gui.ClickGuiView;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import com.pixelsight.gui.theme.AppFont;
 
 public class NotificationView extends View {
     private static List<Notif> queue = new ArrayList<>();
@@ -98,9 +99,9 @@ public class NotificationView extends View {
                 else canvas.drawRoundRect(new RectF(x, currentY, x + 8f, currentY + height), 15f, 15f, barPaint);
             }
 
-            textPaint.setColor(ClickGuiView.themeTextMain()); textPaint.setTypeface(Typeface.DEFAULT_BOLD); textPaint.setAlpha((int)(255 * n.alpha));
+            textPaint.setColor(ClickGuiView.themeTextMain()); textPaint.setTypeface(AppFont.bold()); textPaint.setAlpha((int)(255 * n.alpha));
             textPaint.setTextSize(ClickGuiView.scaledTextSize(28f)); canvas.drawText(n.title, x + 30f, currentY + 35f, textPaint);
-            textPaint.setColor(ClickGuiView.themeTextSub()); textPaint.setTextSize(ClickGuiView.scaledTextSize(20f)); textPaint.setTypeface(Typeface.DEFAULT); textPaint.setAlpha((int)(255 * n.alpha));
+            textPaint.setColor(ClickGuiView.themeTextSub()); textPaint.setTextSize(ClickGuiView.scaledTextSize(20f)); textPaint.setTypeface(AppFont.get()); textPaint.setAlpha((int)(255 * n.alpha));
             canvas.drawText(n.desc, x + 30f, currentY + 65f, textPaint);
             
             if (style != 1 && style != 2) { 
