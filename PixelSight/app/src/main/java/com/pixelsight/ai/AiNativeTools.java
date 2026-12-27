@@ -80,10 +80,9 @@ public final class AiNativeTools {
     }
 
     /**
-     * 调内嵌框架并解包 _dispatch_tool 的包装层：{"ok":true,"tool":..,"result":{...}}。
-     * 以前直接把包装层丢给 AI：内层 ok=false / error 被外层 ok=true 掩盖，
-     * isErrorResult 判成成功、AI 以为读到了内容；模型还得自己拆一层 result。
-     * 这里统一返回内层真实结果，并保证根上有 ok 字段。
+     * 调内嵌框架并解包 _dispatch_tool 的 {"ok":..,"tool":..,"result":{...}} 包装层。
+     * 桥接侧现在已把内层成败如实反映到根 ok（不再无条件 true），这里兼容两种形态：
+     * 根 ok=false 直接返回错误；否则取内层 result 作为工具结果，并保证根上有 ok。
      */
     private static String frameworkTool(String name, JSONObject args) {
         String py = AiPython.callTool(AiEnv.context(), name, args == null ? "{}" : args.toString());
@@ -105,8 +104,8 @@ public final class AiNativeTools {
                 return wrap.toString();
             }
             if (!r.has("ok")) {
-                String innerErr = r.optString("error", "");
-                r.put("ok", innerErr.isEmpty());
+                // 少数框架 API 不带 ok：有 error 视为失败，否则按无异常成功处理。
+                r.put("ok", r.optString("error", "").isEmpty());
             }
             return r.toString();
         } catch (Throwable ignored) {
@@ -145,7 +144,7 @@ public final class AiNativeTools {
             o.put("source", "accessibility");
             o.put("note", "内嵌识图框架未就绪，" + name
                     + " 本次走系统无障碍控件树降级（该界面确实有文字/可点控件）；"
-                    + "这不是画面标注包的语义组件，请结合 screenshot 看图自行判断");
+                    + "结果来自系统控件树，不是画面标注包的语义组件");
             return o.toString();
         } catch (Throwable ignored) {
             return raw;
@@ -317,7 +316,7 @@ public final class AiNativeTools {
             o.put("reason", "no_accessibility_semantics");
             o.put("error", "当前是自绘游戏画面，无障碍控件树只有一层层空 View（无文字/资源 id/可点语义），"
                     + name + " 的控件树降级不适用。先用 screenshot 看图判断坐标，再用 touch 按像素点击；"
-                    + "或等内嵌识图框架启动后用框架语义工具。不要反复调用控件树类工具");
+                    + "或等内嵌识图框架启动后用框架语义工具。");
             return o.toString();
         } catch (Throwable ignored) {
             return "{\"ok\":false,\"error\":\"自绘画面无控件树，请用 screenshot 看图 + touch 点击\"}";
@@ -424,9 +423,8 @@ public final class AiNativeTools {
         out.put("semantic", semantic);
         if (!semantic) {
             out.put("view_shell", true);
-            out.put("note", "当前是自绘游戏画面，控件树只有一层层空 View，没有文字/资源 id/可点语义；"
-                    + "别把它们当按钮或组件。nodes 的 ref/center 仍可用于 touch 的 ref1/ref2 定位区域，"
-                    + "画面语义用框架 read/snapshot，看图用 screenshot，点击用 touch 像素坐标");
+            out.put("note", "当前界面是自绘游戏画面，控件树只有一层层空 View，无文字/资源 id/可点语义；"
+                    + "nodes 的 ref/center 仍可用于 touch 的 ref1/ref2 定位区域");
         }
         return out.toString();
     }
@@ -613,8 +611,7 @@ public final class AiNativeTools {
         out.put("observations", obs);
         out.put("source", "accessibility");
         out.put("semantic", hierarchyHasSemantics(nodes));
-        out.put("note", "内嵌识图框架未就绪，本次为系统控件树降级结果；若 semantic=false 说明是自绘画面的空 View 层，"
-                + "observations 不含画面语义，请用 screenshot 看图或等待框架启动");
+        out.put("note", "内嵌识图框架未就绪，本次为系统控件树降级结果；若 semantic=false 说明是自绘画面的空 View 层，observations 不含画面语义");
         return out.toString();
     }
 
@@ -976,7 +973,7 @@ public final class AiNativeTools {
         return sb.toString();
     }
 
-    /** 地图名文字 → 房间真值：对 1001-1008 中文名做包含匹配，唯一命中才返回，绝不猜房间号。 */
+    /** 地图名文字 → 房间真值：对 1001-1008 中文名做包含匹配，唯一命中才返回；多义/无命中返回 ok=false。 */
     private static String readMapByName(String ocrText) throws Exception {
         String norm = normOcr(ocrText);
         if (norm.isEmpty()) return err("地图名文字为空");

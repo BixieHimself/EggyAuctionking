@@ -1235,7 +1235,15 @@ def _dispatch_tool(name, args):
         return _web_search(args)
     try:
         res = _call_tool(name, args)
-        return {"ok": True, "tool": name, "result": res}
+        # 根 ok 必须反映内层结果的真实成败。以前无条件 {"ok": True, "result": res}，
+        # 而 Framework / _do_screenshot / _do_touch 等会返回 {"ok": False, "error": ...}，
+        # 外层 ok=True 就把内层失败盖住了——这是底层代码伪造工具执行成功，不是模型的问题。
+        # HTTP /tool、monitor、任何不解包的调用方都只看根 ok，所以从这一层就如实透传。
+        ok = bool(res.get("ok", True)) if isinstance(res, dict) else True
+        out = {"ok": ok, "tool": name, "result": res}
+        if not ok and isinstance(res, dict) and res.get("error"):
+            out["error"] = str(res["error"])
+        return out
     except Exception as exc:
         return {"ok": False, "tool": name, "error": f"{type(exc).__name__}: {exc}"}
 

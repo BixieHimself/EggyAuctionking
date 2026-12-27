@@ -91,7 +91,7 @@ public class AIChatStore {
             String raw = prefs.getString("sessions_json", "");
             if (raw == null || raw.trim().isEmpty()) return;
             JSONArray arr = new JSONArray(raw);
-            String err = "{\"ok\":false,\"error\":\"历史模拟结果已作废：该工具当时并未真正执行，不能作为事实引用。\"}";
+            String err = "{\"ok\":false,\"error\":\"历史记录来自旧版模拟工具结果，已作废。\"}";
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;

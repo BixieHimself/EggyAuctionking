@@ -205,8 +205,8 @@ public class AiTools {
             nodesProps.put("max_nodes", prop("integer", "最多返回的控件数，默认 60、上限 120"));
             addTool(arr, "screen_nodes",
                     "读取系统无障碍控件树（ref/类型/文字/边界/中心点/可点击），ref 可用于 touch 的 ref1/ref2。"
-                    + "游戏是自绘画面，通常只返回一层层无文字的空 View，此时结果带 semantic=false/view_shell=true："
-                    + "别把这些 View 当按钮或组件，画面语义用 read/snapshot，看图用 screenshot，点击用 touch 像素坐标。",
+                    + "游戏是自绘画面时通常只返回一层层无文字的空 View，结果带 semantic=false/view_shell=true，"
+                    + "nodes 的 ref/center 仍可用于 touch 定位区域。",
                     objSchema(new String[0], nodesProps));
             // read_map：读当前地图名/房间号/玩法与品质上限。先识「地图名」再查房间真值表：
             // 优先传 name（screenshot 看左上绿框文字），内嵌识图引擎可用时自动 OCR；room_id 仅作已知兜底
@@ -214,9 +214,9 @@ public class AiTools {
             mapProps.put("name", prop("string", "推荐传，本局画面左上角绿框「地图名」的文字（先用 screenshot 看图读出）；只认 1001-1008 中文名，查不到/多义返回 ok=false"));
             mapProps.put("room_id", prop("integer", "可选兜底，已确认的房间号 999/1000/1001-1008；未传 name 时按此直查"));
             addTool(arr, "read_map",
-                    "读取当前地图名、房间号、玩法与该地图品质上限（六档品质上限/权重/藏品总数区间）；优先传 name（本局画面左上绿框「地图名」文字，先 screenshot 看图读出），已确认房间号可传 room_id；绝不猜房间号。",
+                    "读取当前地图名、房间号、玩法与该地图品质上限（六档品质上限/权重/藏品总数区间）；优先传 name（本局画面左上绿框「地图名」文字，先 screenshot 看图读出），已确认房间号可传 room_id；查不到或多义返回 ok=false。",
                     objSchema(new String[0], mapProps));
-            addTool(arr, "read", "按语义名读内嵌识图框架登记的绿框/蓝框组件（如 格数、第几轮、价值大于）：裁下该框跑 OCR 返回文字。语义组件来自画面标注包，游戏不会向无障碍暴露这些组件；框架未就绪时不要用控件树找组件，改用 screenshot 看图自行判断、touch 点击。", objSchema(new String[]{"name"}, nameProp));
+            addTool(arr, "read", "按语义名读内嵌识图框架登记的绿框/蓝框组件（如 格数、第几轮、价值大于）：裁下该框跑 OCR 返回文字。语义组件来自画面标注包，游戏不会向无障碍暴露这些组件；框架未就绪时降级到系统控件树并标注 degraded。", objSchema(new String[]{"name"}, nameProp));
             addTool(arr, "click", "点击画面上的组件（红框/蓝框）：按语义名 name，或 screen_nodes 的 ref，或 view_id / content_desc + index；最终统一走无障碍手势点击控件中心点。游戏自绘画面没有控件树语义，语义名查找通常无效，优先 screenshot 看图后用 touch 坐标。", objSchema(new String[0], clickProps));
             // touch：坐标级自由触摸，语义名 click 无法命中时的兜底；坐标口径与 dispatchGesture 一致（物理像素），与 grid_cells 的格子行列不同层
             JSONObject touchProps = new JSONObject();
@@ -589,7 +589,7 @@ public class AiTools {
         }
     }
 
-    /** choice_cards：三选一情报卡正文，字段缺失时明确降级、不得编造卡面文字。 */
+    /** choice_cards：三选一情报卡正文；卡文字不可用时如实给出状态。 */
     private static String formatChoiceCards(JSONObject ev) {
         StringBuilder sb = new StringBuilder();
         sb.append("三选一情报已出现，此时才需要进行选择。");
@@ -608,7 +608,7 @@ public class AiTools {
             String message = ev.optString("message", "");
             if (message != null && !message.trim().isEmpty()) sb.append("\n").append(message.trim());
             String note = ev.optString("cards_note", "卡文字暂不可用");
-            sb.append("\n").append(note).append("；不得假设或编造卡面文字。");
+            sb.append("\n").append(note);
         }
         // 桥接顶层实际字段为 global_refresh_left（refresh_per_card 为单卡口径）；
         // refresh_left / remain 仅作旧字段回退，且仅在无卡降级分支输出全局次数。
@@ -623,7 +623,7 @@ public class AiTools {
         if (cards != null && cards.length() > 0) {
             sb.append("\n请据以上卡面文字调用 info_decide 做决定。");
         } else {
-            sb.append("\n待卡文字可用后再据实选择，本轮不要编造决定。");
+            sb.append("\n卡文字暂不可用，本轮无可据以选择的卡面内容。");
         }
         return sb.toString();
     }
@@ -636,13 +636,13 @@ public class AiTools {
         if (text != null && !text.trim().isEmpty()) {
             sb.append("\n情报文字：").append(text.trim());
         } else {
-            sb.append("\n情报文字暂不可用；不得假设或编造情报内容。");
+            sb.append("\n情报文字暂不可用。");
         }
         int idx = ev.optInt("record_index", -1);
         int total = ev.optInt("record_total", -1);
         if (idx >= 0) sb.append("\n记录序号（全局递增）：").append(idx);
         if (total >= 0) sb.append("\n本局累积记录数：").append(total);
-        sb.append("\n以上事件文字即事实来源，据其决策；如需完整累积历史可调用 view_intel_history。");
+        sb.append("\n如需完整累积历史可调用 view_intel_history。");
         return sb.toString();
     }
 
@@ -657,9 +657,9 @@ public class AiTools {
         if (summary != null && !summary.trim().isEmpty()) {
             sb.append("\n结果摘要：").append(summary.trim());
         } else {
-            sb.append("\n结果摘要暂不可用；不得假设或编造查询结果。");
+            sb.append("\n结果摘要暂不可用。");
         }
-        sb.append("\n以上为框架自动查询链路的结果，不需要也不得自行重跑查询。");
+        sb.append("\n以上为框架自动查询链路的结果。");
         return sb.toString();
     }
 

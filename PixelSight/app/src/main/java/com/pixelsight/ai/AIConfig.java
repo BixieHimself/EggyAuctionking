@@ -522,7 +522,7 @@ public class AIConfig {
                     if ("tool".equals(m.role)) {
                         String toolContent = m.content == null ? "" : m.content;
                         if (toolContent.contains("\"mock\":true") || toolContent.contains("\"mock\": true")) {
-                            toolContent = "{\"ok\":false,\"error\":\"历史模拟结果已作废：该工具当时并未真正执行，不能作为事实引用。\"}";
+                            toolContent = "{\"ok\":false,\"error\":\"历史记录来自旧版模拟工具结果，已作废。\"}";
                         }
                         mo.put("role", "tool");
                         mo.put("tool_call_id", m.toolCallId == null ? "" : m.toolCallId);
