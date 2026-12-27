@@ -25,7 +25,8 @@ public final class AiPrompt {
         sb.append("- 互不依赖的工具可并行；耗时只读工具用 start_monitor 放后台，check_monitor 查询。\n");
         sb.append("\n");
         sb.append("# 工具口径\n");
-        sb.append("- 先用语义工具，语义名缺失或无法触达才用坐标兜底；有控件时优先按控件 ref 定位，ref 过期就重新读。\n");
+        sb.append("- 游戏是自绘画面，没有系统控件树语义：screen_nodes 常返回 semantic=false 的一层层空 View，别把它们当按钮。画面语义用框架 read/snapshot，看图用 screenshot，点击用 touch 像素坐标。\n");
+        sb.append("- 先用语义工具，语义名缺失或无法触达才用坐标兜底；有真实控件时优先按控件 ref 定位，ref 过期就重新读。\n");
         sb.append("- read 按语义名读内嵌识图框架登记的组件框（绿框/蓝框），裁下该框识别文字；这些语义名来自画面标注包，不是系统无障碍控件树。框架未就绪会降级到控件树并标注 degraded，别把它当画面事实。\n");
         sb.append("- read_map 优先传画面读到的地图名文字，已确认房间号才传 room_id；查不到或多义就如实返回，绝不猜。地图与品质上限以其结果或事件附带为准，不凭记忆。\n");
         sb.append("- 观察类工具可自行决定时机；时机依赖画面的能力（情报卡、现场情报、格子自动查询）只等事件推达，不轮询、不盲调。\n");

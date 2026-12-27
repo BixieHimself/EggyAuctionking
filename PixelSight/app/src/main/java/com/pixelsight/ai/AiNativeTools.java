@@ -117,9 +117,14 @@ public final class AiNativeTools {
     /**
      * 框架未就绪时的降级执行：把已有的无障碍控件树实现接进链路，保住"AI 不全瞎"。
      * 这些实现本来就是为这条降级写的，之前被 isFrameworkTool 首行拦成不可达死代码。
+     * 但它们的适用前提是目标界面确实有控件树语义；游戏自绘画面 dump 出来全是空 View，
+     * 此时直接换成「screenshot 看图 + touch 坐标」的明确指引，不再喂噪声。
      * 返回 null 表示该语义工具没有对等降级，调用方如实报框架未就绪。
      */
     private static String accessibilityFallback(String name, JSONObject args) throws Exception {
+        // 先判适用场景：控件树降级是为系统界面/普通 App 写的，游戏自绘画面全是空 View，
+        // 走下去只会返回「未找到组件」。能力保留，但不往没有语义的树上套。
+        if (!hierarchyHasSemantics(dump(120))) return noHierarchyResult(name);
         if ("snapshot".equals(name)) return snapshot();
         if ("read".equals(name)) return read(args);
         if ("click".equals(name)) return clickByName(args);
@@ -139,8 +144,8 @@ public final class AiNativeTools {
             o.put("degraded", true);
             o.put("source", "accessibility");
             o.put("note", "内嵌识图框架未就绪，" + name
-                    + " 本次走系统无障碍控件树降级；游戏自绘画面通常不暴露这类控件，"
-                    + "请结合 screenshot 看图自行判断，不要把它当作画面语义事实");
+                    + " 本次走系统无障碍控件树降级（该界面确实有文字/可点控件）；"
+                    + "这不是画面标注包的语义组件，请结合 screenshot 看图自行判断");
             return o.toString();
         } catch (Throwable ignored) {
             return raw;
@@ -158,7 +163,13 @@ public final class AiNativeTools {
                 // 框架没起来：走无障碍控件树降级，保住冷启动/权限未给时的基本能力。
                 // 结果打 degraded 标记，AI 知道这是系统控件树而非画面语义组件。
                 String fb = accessibilityFallback(name, args);
-                if (fb != null) return markDegraded(fb, name);
+                if (fb != null) {
+                    try {
+                        JSONObject chk = new JSONObject(fb);
+                        if ("no_accessibility_semantics".equals(chk.optString("reason"))) return fb;
+                    } catch (Throwable ignored) {}
+                    return markDegraded(fb, name);
+                }
                 out.put("ok", false);
                 out.put("error", "识图框架未就绪（" + AiPython.lastError()
                         + "）；" + name + " 暂无对等降级能力，请确认映射采集在跑、框架已启动，"
@@ -276,6 +287,43 @@ public final class AiNativeTools {
         return s == null || s.trim().isEmpty();
     }
 
+    /**
+     * 无障碍控件树是否真的带语义。游戏是自绘画面（SurfaceView/Unity 之类），
+     * dump 出来只会是一层套一层的空 View：没有 text、没有 view_id、没有 content_desc，
+     * clickable 也基本为假。这种树不能拿来找「格数/确认出价/数字键盘」——
+     * 找必然是「未找到组件」，还会让 AI 反复撞同一面墙。
+     * 只有系统界面/普通 App/设置页这类真控件树才值得走控件树降级。
+     */
+    private static boolean hierarchyHasSemantics(JSONArray nodes) {
+        if (nodes == null || nodes.length() == 0) return false;
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.optJSONObject(i);
+            if (n == null) continue;
+            if (!nodeText(n).isEmpty()) return true;
+            if (!isEmptyText(n.optString("view_id", ""))) return true;
+            if (!isEmptyText(n.optString("content_desc", ""))) return true;
+            if (n.optBoolean("clickable", false) || n.optBoolean("editable", false)) return true;
+        }
+        return false;
+    }
+
+    /** 自绘画面无控件树语义时的统一提示：一次说清换哪条路，不让 AI 反复撞控件树。 */
+    private static String noHierarchyResult(String name) {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("ok", false);
+            o.put("degraded", true);
+            o.put("source", "surface_view");
+            o.put("reason", "no_accessibility_semantics");
+            o.put("error", "当前是自绘游戏画面，无障碍控件树只有一层层空 View（无文字/资源 id/可点语义），"
+                    + name + " 的控件树降级不适用。先用 screenshot 看图判断坐标，再用 touch 按像素点击；"
+                    + "或等内嵌识图框架启动后用框架语义工具。不要反复调用控件树类工具");
+            return o.toString();
+        } catch (Throwable ignored) {
+            return "{\"ok\":false,\"error\":\"自绘画面无控件树，请用 screenshot 看图 + touch 点击\"}";
+        }
+    }
+
     private static String nodeText(JSONObject n) {
         if (n == null) return "";
         String t = n.optString("text", "");
@@ -368,10 +416,18 @@ public final class AiNativeTools {
             return err("控件树读取失败或为空：请确认已在 AI 权限页开启无障碍服务，"
                     + "且目标应用未开启防截屏/隐私遮挡；可稍后重试或改用 screenshot 看图");
         }
+        boolean semantic = hierarchyHasSemantics(nodes);
         JSONObject out = new JSONObject();
         out.put("ok", true);
         out.put("node_count", nodes.length());
         out.put("nodes", nodes);
+        out.put("semantic", semantic);
+        if (!semantic) {
+            out.put("view_shell", true);
+            out.put("note", "当前是自绘游戏画面，控件树只有一层层空 View，没有文字/资源 id/可点语义；"
+                    + "别把它们当按钮或组件。nodes 的 ref/center 仍可用于 touch 的 ref1/ref2 定位区域，"
+                    + "画面语义用框架 read/snapshot，看图用 screenshot，点击用 touch 像素坐标");
+        }
         return out.toString();
     }
 
@@ -585,7 +641,9 @@ public final class AiNativeTools {
         out.put("canvas", new JSONArray(canvas));
         out.put("observations", obs);
         out.put("source", "accessibility");
-        out.put("note", "内嵌识图框架未就绪，本次为系统控件树降级结果；画面细节请用 screenshot 或等待框架启动");
+        out.put("semantic", hierarchyHasSemantics(nodes));
+        out.put("note", "内嵌识图框架未就绪，本次为系统控件树降级结果；若 semantic=false 说明是自绘画面的空 View 层，"
+                + "observations 不含画面语义，请用 screenshot 看图或等待框架启动");
         return out.toString();
     }
 

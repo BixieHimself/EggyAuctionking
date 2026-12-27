@@ -199,11 +199,14 @@ public class AiTools {
 
             addTool(arr, "snapshot", "一次读当前帧上所有可输出语义组件的情况（当前页、识别文本）；语义组件由内嵌识图框架从标注包登记，不是系统无障碍控件树。", objSchema(new String[0], pageProp));
             addTool(arr, "screenshot", "截当前屏一帧作为图片回传给模型原生看图，据图判断坐标后可再调 touch；不向对话索取截图。", objSchema(new String[0], new JSONObject()));
-            // screen_nodes：无障碍语义控件树（结构化文本），与 screenshot（图片）并列，互不替代
+            // screen_nodes：无障碍控件树（结构化文本），与 screenshot（图片）并列，互不替代。
+            // 游戏自绘画面下它只有一层层空 View，必须让 AI 一眼看到 semantic=false 并换路。
             JSONObject nodesProps = new JSONObject();
             nodesProps.put("max_nodes", prop("integer", "最多返回的控件数，默认 60、上限 120"));
             addTool(arr, "screen_nodes",
-                    "读取系统无障碍控件树（ref/类型/文字/边界/中心点/可点击），ref 可用于 touch 的 ref1/ref2；游戏自绘画面通常只有少量 View，语义组件请用 read/snapshot，看图请用 screenshot。",
+                    "读取系统无障碍控件树（ref/类型/文字/边界/中心点/可点击），ref 可用于 touch 的 ref1/ref2。"
+                    + "游戏是自绘画面，通常只返回一层层无文字的空 View，此时结果带 semantic=false/view_shell=true："
+                    + "别把这些 View 当按钮或组件，画面语义用 read/snapshot，看图用 screenshot，点击用 touch 像素坐标。",
                     objSchema(new String[0], nodesProps));
             // read_map：读当前地图名/房间号/玩法与品质上限。先识「地图名」再查房间真值表：
             // 优先传 name（screenshot 看左上绿框文字），内嵌识图引擎可用时自动 OCR；room_id 仅作已知兜底
@@ -213,8 +216,8 @@ public class AiTools {
             addTool(arr, "read_map",
                     "读取当前地图名、房间号、玩法与该地图品质上限（六档品质上限/权重/藏品总数区间）；优先传 name（本局画面左上绿框「地图名」文字，先 screenshot 看图读出），已确认房间号可传 room_id；绝不猜房间号。",
                     objSchema(new String[0], mapProps));
-            addTool(arr, "read", "按语义名读内嵌识图框架登记的绿框/蓝框组件（如 格数、第几轮、价值大于）：裁下该框跑 OCR 返回文字。语义组件来自画面标注包，游戏不会向无障碍暴露这些组件；框架未就绪时改用 screenshot 看图自行判断。", objSchema(new String[]{"name"}, nameProp));
-            addTool(arr, "click", "点击画面上的组件（红框/蓝框）：按语义名 name，或 screen_nodes 的 ref，或 view_id / content_desc + index；最终统一走无障碍手势点击控件中心点。", objSchema(new String[0], clickProps));
+            addTool(arr, "read", "按语义名读内嵌识图框架登记的绿框/蓝框组件（如 格数、第几轮、价值大于）：裁下该框跑 OCR 返回文字。语义组件来自画面标注包，游戏不会向无障碍暴露这些组件；框架未就绪时不要用控件树找组件，改用 screenshot 看图自行判断、touch 点击。", objSchema(new String[]{"name"}, nameProp));
+            addTool(arr, "click", "点击画面上的组件（红框/蓝框）：按语义名 name，或 screen_nodes 的 ref，或 view_id / content_desc + index；最终统一走无障碍手势点击控件中心点。游戏自绘画面没有控件树语义，语义名查找通常无效，优先 screenshot 看图后用 touch 坐标。", objSchema(new String[0], clickProps));
             // touch：坐标级自由触摸，语义名 click 无法命中时的兜底；坐标口径与 dispatchGesture 一致（物理像素），与 grid_cells 的格子行列不同层
             JSONObject touchProps = new JSONObject();
             touchProps.put("action", prop("string", "触摸动作类型：tap 点一下，swipe 滑动，long_press 长按"));
