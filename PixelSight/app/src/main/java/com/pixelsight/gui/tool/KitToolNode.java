@@ -48,16 +48,16 @@ public final class KitToolNode {
             if (view.status == KitToolView.KitToolStatus.Running
                     || view.status == KitToolView.KitToolStatus.Pending
                     || view.status == KitToolView.KitToolStatus.WaitingForYou) {
-                float width = size * .55f;
-                p.setColor(pal[6]); p.setStyle(Paint.Style.FILL);
-                c.drawRoundRect(new android.graphics.RectF(cx - width / 2f, cy - size / 2f,
-                        cx + width / 2f, cy + size / 2f), width / 2f, width / 2f, p);
-                int lit = view.status == KitToolView.KitToolStatus.Running ? LAMP_GREEN
-                        : view.status == KitToolView.KitToolStatus.WaitingForYou ? LAMP_RED : pal[5];
-                float alpha = (view.status == KitToolView.KitToolStatus.Running && animate)
-                        ? .65f + .35f * Math.abs(phase * 2f - 1f) : 1f;
-                p.setColor(new Argb(lit).withAlpha(alpha));
-                c.drawCircle(cx, cy, width * .3f, p);
+                // 运行中/排队/等待三种 look 一律交回 KitStepTile 自己那套轮廓：顶边正
+                // 中一分为二、左右两半沿圆角同时向下长出、亮头在跑，最后底边正中合拢。
+                // 以前 Signal 风格在这里画成灯条+圆灯，而 drawAiThinkingCard 是直接调
+                // KitStepTile.draw，于是只有「正在思考」那枚灯泡有流光外框、其它运行行
+                // 一个框都没有。不另写绘制，只把 look/phase/animate 原样传回去。
+                KitStepTile.KitStepNodeLook look = KitStepTile.lookOf(view.status, false);
+                float glyphScale = look == KitStepTile.KitStepNodeLook.Plain
+                        ? 1f / KitStepTile.GLYPH_SHARE : 1f;
+                KitStepTile.draw(c, p, icon, look, size, cx, cy, roles,
+                        animate && !view.still, phase, above, below, last, glyphScale, 0, false);
             } else {
                 p.setColor(roles.text2); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f * ToolScale.U);
                 c.drawCircle(cx, cy, Math.min(6f, size / 3f), p); p.setStyle(Paint.Style.FILL);
