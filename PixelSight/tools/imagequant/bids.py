@@ -106,23 +106,32 @@ class BidTableHub:
     def __init__(self, fw: "Framework"):
         self.fw = fw
 
+    def _source(self) -> str:
+        # 最新 pro 包把这张标注层从 6.png 改名为 7.png。框架代码按旧包写，
+        # 直接拿常量精确比 c.source_png 会全落空；统一走 registry 的别名解析，
+        # 旧包与 pro 包都不用再各维护一份编号表。
+        return self.fw.registry.resolve_png(TABLE_SOURCE_PNG)
+
     def _table(self):
+        src = self._source()
         cs = [c for c in self.fw.registry.all()
-              if c.source_png == TABLE_SOURCE_PNG and c.color == TABLE_COLOR
+              if c.source_png == src and c.color == TABLE_COLOR
               and c.box.w > 400]
         if not cs:
-            raise RuntimeError(f"{TABLE_SOURCE_PNG} 里没找到表格大绿框")
+            raise RuntimeError(f"{src} 里没找到表格大绿框")
         return cs[0]
 
     def _title_comp(self):
+        src = self._source()
         cs = [c for c in self.fw.registry.all()
-              if c.source_png == TABLE_SOURCE_PNG and c.color == TABLE_COLOR
+              if c.source_png == src and c.color == TABLE_COLOR
               and c.box.w <= 400]
         return cs[0] if cs else None
 
     def _close_comp(self):
+        src = self._source()
         cs = [c for c in self.fw.registry.all()
-              if c.source_png == TABLE_SOURCE_PNG and c.color == "red"]
+              if c.source_png == src and c.color == "red"]
         return cs[0] if cs else None
 
     def _cells_geometry(self, frame, *, rows=None, cols=None) -> dict:
@@ -287,7 +296,7 @@ class BidTableHub:
     def close(self) -> ActionResult:
         comp = self._close_comp()
         if comp is None:
-            return ActionResult(False, {}, detail=f"{TABLE_SOURCE_PNG} 里没有红框（关闭按钮）")
+            return ActionResult(False, {}, detail=f"{self._source()} 里没有红框（关闭按钮）")
         return self.fw.execute(Action("click", comp.id, extra={"close_bid_history": True}))
 
     # ---------- 便捷组合：点「历史出价」→ 等新帧 → 解析返回 ----------

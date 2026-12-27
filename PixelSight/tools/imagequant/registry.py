@@ -15,10 +15,13 @@ from .colors import COLOR_KINDS, COLOR_NOTES
 from .extractor import extract_boxes
 from .labels import DROPPED_IDS, apply_semantic_labels, split_merged_components
 
-# 「图片量化 pro.ppt」把标注层整体改了名（内容逐字节相同）：
-#   labels.PRO_ID_ALIASES 处理的是「组件 id 级」语义映射，但 keypad.py / api.py /
-#   visual_match.py 会直接按旧文件名调 blob() 取 PNG 字节抠框，那里没有别名层，
-#   pro 包上就会报「包里没有 4.1.png」。这里补「文件名级」回退。
+# 最新「图片量化 pro.ppt」= 旧包在 3 与 5 之间插一页后的重编号版本，标注层整体改名
+# 并放进 `图片量化/` 子目录。代码是按旧包写的，旧名散落在四类运行时口径里：
+#   ① blob("旧.png") 取 PNG 字节抠框          ② registry.get("旧.png#颜色#序号")
+#   ③ c.source_png == "旧.png" 精确比较        ④ visual_match 的 jpg 模板候选
+# labels.PRO_ID_ALIASES 只在 apply_semantic_labels 里做「pro id → 旧语义 key」反查补名字，
+# 不改写 _by_id 的键、不改写 source_png、不参与 blob 查找，所以 ①②③ 全漏。
+# 这里把「文件名级」映射作为唯一事实源，由它统一派生其余三类，不再逐处打补丁。
 PNG_FILE_ALIASES: dict[str, tuple[str, ...]] = {
     "3.png":        ("3.4.png",),
     "4.1.png":      ("6.1.png",),
@@ -29,6 +32,24 @@ PNG_FILE_ALIASES: dict[str, tuple[str, ...]] = {
 }
 from .models import Box, Component, Kind
 from .naming import is_image, is_jpg, is_png, jpg_label, jpg_number, png_targets
+
+
+def _alias_ids(component_id: str) -> list[str]:
+    """由文件名别名派生一个组件 id 的全部等价写法（含 #3b 这类拆分后缀）。
+
+    双向：旧 id 与 pro id 互为别名，装载的是旧包还是 pro 包都能对上。
+    """
+    if "#" not in component_id:
+        return []
+    png, rest = component_id.split("#", 1)
+    out = []
+    for old, news in PNG_FILE_ALIASES.items():
+        for new in news:
+            if ospath.basename(png) == new:
+                out.append(f"{old}#{rest}")
+            elif ospath.basename(png) == old:
+                out.append(f"{new}#{rest}")
+    return out
 
 
 class Registry:
@@ -78,6 +99,21 @@ class Registry:
 
         self._build(blobs)
         return self
+
+    def resolve_png(self, name: str) -> str:
+        """旧包名 → 包内实际存在的 basename；包里本来就有旧名时原样返回。
+
+        给按 source_png 精确比较的调用方用（如 bids.BidTableHub），
+        避免它们各自维护一份 pro 编号表。
+        """
+        base = ospath.basename(str(name))
+        present = {ospath.basename(k) for k in self._blobs}
+        if base in present:
+            return base
+        for alias in PNG_FILE_ALIASES.get(base, ()):
+            if alias in present:
+                return alias
+        return base
 
     def blob(self, name: str) -> bytes | None:
         """取包内文件。pro 包把素材放在 `图片量化/` 子目录里，
@@ -162,6 +198,14 @@ class Registry:
 
         # 补语义名（9 个框：5 绿 / 1 红 / 2 蓝 / 1 白）
         apply_semantic_labels(self)
+
+        # 统一别名层：把旧包/pro 包两套 id 都注册到 _by_id，指向同一个 Component。
+        # 只增 key，不动 self.components，所以 all()/query()/list_components() 不会重复。
+        # 这样 api.execute(action.component_id)、button_state._boxes、
+        # round_watch._read、public.resolve 里按旧包写的 id 常量一次性全部生效。
+        for c in self.components:
+            for alias in _alias_ids(c.id):
+                self._by_id.setdefault(alias, c)
 
     # ---------- 查询 ----------
     def all(self) -> list[Component]:

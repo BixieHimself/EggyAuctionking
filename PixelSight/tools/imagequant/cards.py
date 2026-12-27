@@ -153,8 +153,9 @@ class InfoCardHub:
     # ---------- 从 5.png 建三张卡 ----------
     def _build(self) -> None:
         reg = self.fw.registry
-        green = [c for c in reg.all() if c.source_png == CARD_SOURCE_PNG and c.color == "green"]
-        reds = [c for c in reg.all() if c.source_png == CARD_SOURCE_PNG and c.color == "red"]
+        src = reg.resolve_png(CARD_SOURCE_PNG)
+        green = [c for c in reg.all() if c.source_png == src and c.color == "green"]
+        reds = [c for c in reg.all() if c.source_png == src and c.color == "red"]
         if not green:
             raise RuntimeError(f"{CARD_SOURCE_PNG} 里没找到绿框（情报卡文字区）")
         if len(reds) < 2 * CARD_COUNT:
