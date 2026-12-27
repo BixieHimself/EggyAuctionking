@@ -4,8 +4,7 @@ import com.pixelsight.gui.ClickGuiView;
 
 /**
  * 系统提示词：只保留模型无法自行推断的工具口径、运行形态与策略；工具清单与参数由请求的 tools（JSON Schema）提供。
- * 不写"别伪造工具成功""只认本轮 ok=true"这类防御戒律：正常模型不会故意伪造执行结果，
- * 出错也来自上下文或工具返回内容本身，不是缺一句警告能修的，写进去只会徒增自检负担。
+ * 工具结果的真实成败由底层如实返回，提示词只描述工具口径，不承载结果校验或行为约束。
  */
 public final class AiPrompt {
     private AiPrompt() {}

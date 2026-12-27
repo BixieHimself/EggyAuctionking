@@ -589,7 +589,7 @@ public class AiTools {
         }
     }
 
-    /** choice_cards：三选一情报卡正文；卡文字不可用时如实给出状态。 */
+    /** choice_cards：三选一情报卡正文；卡文字不可用时给出状态。 */
     private static String formatChoiceCards(JSONObject ev) {
         StringBuilder sb = new StringBuilder();
         sb.append("三选一情报已出现，此时才需要进行选择。");
@@ -623,7 +623,7 @@ public class AiTools {
         if (cards != null && cards.length() > 0) {
             sb.append("\n请据以上卡面文字调用 info_decide 做决定。");
         } else {
-            sb.append("\n卡文字暂不可用，本轮无可据以选择的卡面内容。");
+            sb.append("\n卡文字暂不可用。");
         }
         return sb.toString();
     }

@@ -216,7 +216,7 @@ _current_room = None        # dict: {"room_id": int|None, "source": str|None, "t
 _room_epoch = 0             # 房间缓存单调递增版本号
 _room_lock = threading.Lock()
 
-try:                        # 房间真值适配层（X4 新增 room_map.py）；缺失/导入失败降级为“不编造”
+try:                        # 房间真值适配层（X4 新增 room_map.py）；缺失/导入失败时按无真值表处理
     from room_map import brief as _room_map_brief
     from room_map import match_name as _room_map_match_name
 except Exception:           # pragma: no cover - 降级：brief 不可用，read_map 只报缓存/不可用
@@ -230,7 +230,7 @@ def _ocr_map_text():
     死的信号判定仍走 visual_match 图片匹配（0.png 起点 / 结束 / 遮挡 / 卡面出现），
     那条链路纯模板零 OCR；这里只在真要把画面上的字变成文字时读一次，读完由
     OCRScope 自行 sleep。不在每帧调用、不改框架、不引入新识别路径。
-    OCR 后端未就绪或读不到字时返回空列表，调用方降级，绝不编造地图名。
+    OCR 后端未就绪或读不到字时返回空列表，由调用方按无结果处理。
     """
     try:
         fw = _load_fw()
@@ -246,7 +246,7 @@ def _ocr_map_text():
 
 
 def _sync_room_from_ocr():
-    """OCR 地图名 -> 房间真值表 -> 写当前地图缓存。返回 brief 或 None（不编造）。
+    """OCR 地图名 -> 房间真值表 -> 写当前地图缓存。返回 brief 或 None。
 
     与 read_map 的“主动指定”并列：开局时由画面自动识别，跨局缓存可被本局 OCR 覆盖。
     """
@@ -269,7 +269,7 @@ def _sync_room_from_ocr():
 
 
 def _room_brief(room_id=None):
-    """返回房间 brief dict；缓存空 / 查表失败一律返回 None，绝不编造。
+    """返回房间 brief dict；缓存空 / 查表失败一律返回 None。
 
     room_id 为 None 时读当前缓存（_current_room 的 room_id），缓存为空则返回 None。
     """
@@ -317,7 +317,7 @@ def _do_read_map(args):
                 return {"ok": False, "error": "room_id 必须为整数"}
             b = _room_brief(rid_i) if _room_map_brief is not None else None
             if b is None:
-                # 查表失败：透传适配层真实报错（不编造）
+                # 查表失败：透传适配层真实报错
                 if _room_map_brief is None:
                     return {"ok": False, "error": "房间真值数据不可用"}
                 try:
