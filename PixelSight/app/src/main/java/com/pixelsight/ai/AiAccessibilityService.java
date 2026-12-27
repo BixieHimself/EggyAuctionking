@@ -494,10 +494,15 @@ public class AiAccessibilityService extends AccessibilityService {
     }
 
     /**
-     * 原生截屏（API 30+ 无障碍 takeScreenshot）：返回 JPEG base64 的 JSON。
+     * 原生截屏（API 30+ 无障碍 takeScreenshot）：返回整屏 JPEG base64 的 JSON，不裁剪。
      * 低版本或失败返回 {"ok":false,"error":...}，不抛异常。
-     * cropToGame=true 时把整屏裁剪到目标应用窗口区域：整屏里自家暗色背景/灵动岛
-     * 会被 AI 当成画面主体，裁剪后只送游戏画面；找不到目标窗口则保持整屏。
+     *
+     * cropToGame 参数保留以兼容既有调用，但不再生效：以前按 gameWindowBounds() 把整屏
+     * 裁到"目标应用窗口"，而 targetWindow() 是从 getWindows() 里按 TYPE_APPLICATION +
+     * 面积最大 + 排除自家包名挑出来的，属于猜窗口。分屏/多窗口/横竖屏切换会挑错或裁掉
+     * 游戏画面边缘；更要命的是裁完图上坐标不再是屏幕物理像素，AI 据图判断的坐标交给
+     * touch 的 dispatchGesture 会点偏。"别让自家暗色面板被当成画面主体"这个原始需求，
+     * 现在由 OverlayWindow.beginCapture() 在大窗全屏时临时透明自家窗口满足，不靠裁图。
      */
     public JSONObject takeScreenshotSync(boolean cropToGame) {
         JSONObject out = new JSONObject();
@@ -544,21 +549,7 @@ public class AiAccessibilityService extends AccessibilityService {
                 out.put("error", "截屏位图复制失败");
                 return out;
             }
-            boolean cropped = false;
-            if (cropToGame) {
-                android.graphics.Rect gb = gameWindowBounds();
-                if (gb != null) {
-                    android.graphics.Rect clip = new android.graphics.Rect(gb);
-                    if (clip.intersect(0, 0, sw.getWidth(), sw.getHeight())
-                            && clip.width() > 8 && clip.height() > 8) {
-                        android.graphics.Bitmap part = android.graphics.Bitmap.createBitmap(
-                                sw, clip.left, clip.top, clip.width(), clip.height());
-                        sw.recycle();
-                        sw = part;
-                        cropped = true;
-                    }
-                }
-            }
+            // 整屏原图，不裁剪：图像坐标 = 屏幕物理像素，与 touch/dispatchGesture 同一基准。
             java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
             sw.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, bos);
             String b64 = android.util.Base64.encodeToString(bos.toByteArray(), android.util.Base64.NO_WRAP);
@@ -567,7 +558,8 @@ public class AiAccessibilityService extends AccessibilityService {
             out.put("mime", "image/jpeg");
             out.put("width", sw.getWidth());
             out.put("height", sw.getHeight());
-            if (cropped) out.put("cropped_to_window", true);
+            out.put("full_screen", true);
+            out.put("coordinate_space", "screen_physical_px");
             sw.recycle();
             return out;
         } catch (Throwable t) {
@@ -586,6 +578,12 @@ public class AiAccessibilityService extends AccessibilityService {
      * 安卓 14+ 窗口级截图（API 34 takeScreenshotOfWindow，反射调用）：
      * 只截目标应用窗口，不含绘制在其上的悬浮窗（面板/小窗），
      * 这样悬浮窗保持可见也能让 AI 看到真实游戏画面。
+     */
+    /**
+     * 按窗口 id 截图（Android 14+，不含悬浮窗）。保留为备用能力，但 AI 看图不走它：
+     * 窗口 id 靠 targetWindow() 猜，且返回的是窗口区域图而非整屏，图像坐标与
+     * touch 的屏幕物理像素不在一个基准上。要看图统一走整屏原图（映射采集帧或
+     * takeScreenshotSync(false)），自家面板由 OverlayWindow.beginCapture() 临时透明。
      */
     public JSONObject takeScreenshotOfWindowSync() {
         JSONObject out = new JSONObject();
@@ -673,7 +671,8 @@ public class AiAccessibilityService extends AccessibilityService {
         return w == null ? -1 : w.getId();
     }
 
-    /** 目标应用窗口在屏幕上的区域；找不到或区域无效返回 null。（包内可见：AiNativeTools 裁剪映射帧用） */
+    /** 目标应用窗口在屏幕上的区域；找不到或区域无效返回 null。
+     *  用于定位窗口级截图/控件树根，不再用于裁剪看图截图（裁图会破坏坐标基准）。 */
     android.graphics.Rect gameWindowBounds() {
         AccessibilityWindowInfo w = targetWindow();
         if (w == null) return null;

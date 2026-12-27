@@ -198,7 +198,7 @@ public class AiTools {
             searchProps.put("query", prop("string", "联网搜索关键词，1–1000 字"));
 
             addTool(arr, "snapshot", "一次读当前帧上所有可输出语义组件的情况（当前页、识别文本）；语义组件由内嵌识图框架从标注包登记，不是系统无障碍控件树。", objSchema(new String[0], pageProp));
-            addTool(arr, "screenshot", "截当前屏一帧作为图片回传给模型原生看图，据图判断坐标后可再调 touch；不向对话索取截图。", objSchema(new String[0], new JSONObject()));
+            addTool(arr, "screenshot", "截当前整屏一帧作为图片回传给模型原生看图，不裁剪、不按窗口切图；图上坐标即屏幕物理像素，据图判断后可直接调 touch，无需换算。", objSchema(new String[0], new JSONObject()));
             // screen_nodes：无障碍控件树（结构化文本），与 screenshot（图片）并列，互不替代。
             // 游戏自绘画面下它只有一层层空 View，必须让 AI 一眼看到 semantic=false 并换路。
             JSONObject nodesProps = new JSONObject();
