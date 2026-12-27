@@ -2,7 +2,7 @@
 """正式包内嵌 Python 识图引擎入口（Chaquopy 进程内调用，不经过本地端口）。
 
 Java 侧 AiPython 通过反射拿到本模块，调用：
-  configure(archive_path)       设置素材包路径并预热框架
+  configure(archive_path, py_root)  设置素材包路径并预热框架（py_root 为真实文件系统包目录）
   call_tool(name, args_json)    执行识图类工具，返回 JSON 字符串
   push_frame_jpeg_b64(b64)     接收录屏服务送来的 base64 JPEG 帧，返回 JSON 字符串
   push_frame_jpeg(data)         兼容 bytes/base64 字符串的推帧入口
@@ -95,10 +95,60 @@ def install_ocr():
         return "%s: %s" % (type(exc).__name__, exc)
 
 
-def configure(archive_path=None):
-    """初始化素材包路径。archive_path 由 Java 侧从 APK assets 复制到私有目录。"""
+def _install_real_package_finder(py_root):
+    """把 imagequant.* 的加载钉到真实文件目录，绕开 Chaquopy AssetFinder 的虚拟层。
+
+    extractPackages 在多用户/分身或某些构建下会让 Chaquopy 的 AssetFinder.__init__
+    去 open() 一个并未落盘的 .py（FileNotFoundError: .../AssetFinder/tools/java/android/
+    importer.py），整个 `import imagequant` 挂掉、框架永远起不来。Java 侧现在把素材包
+    里的 imagequant/ 完整解压到私有目录，这里用 meta_path 前置 finder 让包与所有子模块
+    都走真实文件：__file__ 真实，cfgtable/gameplay 顶层 open('assets/...') 才能读到。
+    """
+    import importlib.machinery
+    import importlib.util
+    import sys
+    root = os.path.abspath(str(py_root))
+    pkg = os.path.join(root, "imagequant")
+    init = os.path.join(pkg, "__init__.py")
+    if not os.path.isfile(init):
+        return False
+
+    class _RealPackageFinder:
+        def find_spec(self, fullname, path=None, target=None):
+            if fullname == "imagequant":
+                return importlib.util.spec_from_file_location(
+                    fullname, init, submodule_search_locations=[pkg])
+            if fullname.startswith("imagequant."):
+                return importlib.machinery.PathFinder.find_spec(
+                    fullname, path if path else [pkg])
+            return None
+
+    for f in list(sys.meta_path):
+        if type(f).__name__ == "_RealPackageFinder":
+            sys.meta_path.remove(f)
+    sys.meta_path.insert(0, _RealPackageFinder())
+    sys.modules.pop("imagequant", None)
+    for name in [n for n in sys.modules if n.startswith("imagequant.")]:
+        sys.modules.pop(name, None)
+    import imagequant  # noqa: F401  由上面的 finder 从真实目录装载
+    return True
+
+
+def configure(archive_path=None, py_root=None):
+    """初始化素材包路径。archive_path 由 Java 侧从 APK assets 复制到私有目录；
+    py_root 是 Java 侧解压出来的真实 python 包根目录（其下应有 imagequant/__init__.py）。
+    """
     global _CONFIGURED
     try:
+        loader = ""
+        if py_root:
+            try:
+                if _install_real_package_finder(py_root):
+                    loader = "real_files:" + os.path.abspath(str(py_root))
+                else:
+                    loader = "real_files_missing_init"
+            except Exception as exc:
+                loader = "real_files_failed: %s: %s" % (type(exc).__name__, exc)
         if archive_path:
             p = str(archive_path)
             if os.path.isfile(p):
@@ -135,7 +185,7 @@ def configure(archive_path=None):
         _CONFIGURED = True
         return _dumps({"ok": True, "archive": os.environ.get("IMAGEQUANT_ARCHIVE", ""),
                        "loaded": _ts._fw is not None, "error": _ts._fw_error,
-                       "assets": assets_ok, "ocr": ocr,
+                       "assets": assets_ok, "ocr": ocr, "loader": loader,
                        "canvas": canvas, "semantic_components": semantic})
     except Exception as exc:
         return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})

@@ -25,6 +25,8 @@ public final class AiPython {
     private static final String TAG = "EggyPython";
     private static final String ASSET_ARCHIVE = "py/imagequant_archive.zip";
     private static final String ARCHIVE_NAME = "imagequant_archive.zip";
+    /** 真实文件系统 python 包根目录：绕开 Chaquopy AssetFinder 在分身/多用户下未落盘的虚拟层。 */
+    private static final String PYROOT_NAME = "python_real_root";
 
     private static final Object LOCK = new Object();
     private static boolean initializing = false;
@@ -64,6 +66,11 @@ public final class AiPython {
                 if (app == null) app = ctx;
                 File archive = ensureArchive(app);
                 if (archive == null) { lastError = "archive asset missing"; return; }
+                // extractPackages 在 /data/user/<id>（应用分身/隐私空间/多用户）下会让
+                // Chaquopy 的 AssetFinder.__init__ 去 open() 一个并未落盘的 .py，导致
+                // `from imagequant import ...` 抛 FileNotFoundError、框架永远起不来。
+                // 这里把素材包完整解压到真实目录，由 eggy_bridge 前置 meta_path finder 装载。
+                File pyRoot = ensurePyRoot(app, archive);
 
                 Class<?> pythonCls = Class.forName("com.chaquo.python.Python");
                 Class<?> platformCls = Class.forName("com.chaquo.python.android.AndroidPlatform");
@@ -91,7 +98,10 @@ public final class AiPython {
                 Object module = getModule.invoke(py, "eggy_bridge");
                 if (module == null) { lastError = "module eggy_bridge missing"; return; }
                 Method invoke = module.getClass().getMethod("callAttr", String.class, Object[].class);
-                String conf = callMethod(module, invoke, "configure", new Object[]{archive.getAbsolutePath()});
+                String conf = (pyRoot == null)
+                        ? callMethod(module, invoke, "configure", new Object[]{archive.getAbsolutePath()})
+                        : callMethod(module, invoke, "configure",
+                                new Object[]{archive.getAbsolutePath(), pyRoot.getAbsolutePath()});
                 // configure 只是预热：返回 ok/loaded 才是真的可用。以前不看结果就标记 available，
                 // 导致框架没起来时每个工具都返回 ok=false，AI 反复重试 OCR/识图工具。
                 if (conf == null) { lastError = "python configure returned null"; return; }
@@ -203,6 +213,79 @@ public final class AiPython {
         } catch (Throwable t) {
             return "";
         }
+    }
+
+    /**
+     * 把素材包解压成真实文件系统目录（其下应有 imagequant/__init__.py 与 assets/）。
+     *
+     * Chaquopy 的 extractPackages 在 /data/user/11 这类分身/多用户路径下，AssetFinder
+     * 会报 FileNotFoundError: .../AssetFinder/tools/java/android/importer.py line 475，
+     * 使 `import imagequant` 整体失败；framework configure 随后返回
+     * "imagequant 尚未就绪"，AI 只能反复截屏与读控件树。用内容指纹判重，覆盖安装
+     * 后素材包更新会自动重解压。
+     */
+    private static File ensurePyRoot(Context app, File archive) {
+        try {
+            File root = new File(app.getFilesDir(), PYROOT_NAME);
+            String ver = archiveFingerprint(app);
+            SharedPreferences sp = app.getSharedPreferences("pixelsight_py", Context.MODE_PRIVATE);
+            File probe = new File(root, "imagequant/__init__.py");
+            if (!ver.isEmpty() && probe.isFile() && ver.equals(sp.getString("pyroot_ver", ""))) return root;
+
+            File tmpRoot = new File(app.getFilesDir(), PYROOT_NAME + ".tmp");
+            deleteRecursively(tmpRoot);
+            if (!tmpRoot.mkdirs()) return null;
+            java.util.zip.ZipFile zf = new java.util.zip.ZipFile(archive);
+            try {
+                java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zf.entries();
+                byte[] buf = new byte[16384];
+                while (en.hasMoreElements()) {
+                    java.util.zip.ZipEntry e = en.nextElement();
+                    if (e.isDirectory()) continue;
+                    String name = e.getName();
+                    // 防 zip slip：规范化后必须仍在 tmpRoot 之内
+                    File out = new File(tmpRoot, name);
+                    String cp = out.getCanonicalPath();
+                    String base = tmpRoot.getCanonicalPath();
+                    if (!cp.startsWith(base + File.separator)) continue;
+                    File dir = out.getParentFile();
+                    if (dir != null && !dir.exists() && !dir.mkdirs()) continue;
+                    InputStream in = zf.getInputStream(e);
+                    OutputStream os = new FileOutputStream(out);
+                    try {
+                        int n;
+                        while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                    } finally {
+                        try { in.close(); } catch (Throwable ignored) {}
+                        try { os.close(); } catch (Throwable ignored) {}
+                    }
+                }
+            } finally {
+                try { zf.close(); } catch (Throwable ignored) {}
+            }
+            File check = new File(tmpRoot, "imagequant/__init__.py");
+            if (!check.isFile()) { deleteRecursively(tmpRoot); return null; }
+            deleteRecursively(root);
+            if (!tmpRoot.renameTo(root)) {
+                Log.w(TAG, "pyroot rename failed");
+                deleteRecursively(tmpRoot);
+                return null;
+            }
+            sp.edit().putString("pyroot_ver", ver).apply();
+            return new File(root, "imagequant/__init__.py").isFile() ? root : null;
+        } catch (Throwable t) {
+            Log.w(TAG, "extract pyroot failed: " + t);
+            return null;
+        }
+    }
+
+    private static void deleteRecursively(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] kids = f.listFiles();
+            if (kids != null) for (File k : kids) deleteRecursively(k);
+        }
+        f.delete();
     }
 
     /** 将 APK assets 内的素材包复制到应用私有目录，供 imagequant 直接以文件系统路径读取。 */
