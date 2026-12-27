@@ -61,8 +61,10 @@ public final class AiNativeTools {
      * 语义工具（组件/格子/出价/情报）全部属于内嵌 imagequant 框架，不是无障碍控件树。
      * 游戏是自绘画面，不会向外暴露"格数/第几轮/价值大于"这类控件；这些名字来自
      * Framework.Registry 从标注包加载的语义组件（绿框/蓝框），read() 裁框跑 OCR，
-     * click() 取框中心产出动作交给 ActionSink。以前把它们接到 dumpNodes 找文字，
-     * 必然"未找到组件"。
+     * click() 取框中心产出动作交给 ActionSink。文件里的无障碍控件树实现不是这些语义
+     * 工具的本体，而是框架没起来时的降级兜底：让 AI 在冷启动/权限未给的窗口里仍能
+     * 读控件、点按钮、输入文字，结果会明确标注 degraded 与 source=accessibility，
+     * 不会被当成画面语义组件事实。
      */
     private static boolean isFrameworkTool(String name) {
         if (name == null) return false;
@@ -112,54 +114,69 @@ public final class AiNativeTools {
         }
     }
 
+    /**
+     * 框架未就绪时的降级执行：把已有的无障碍控件树实现接进链路，保住"AI 不全瞎"。
+     * 这些实现本来就是为这条降级写的，之前被 isFrameworkTool 首行拦成不可达死代码。
+     * 返回 null 表示该语义工具没有对等降级，调用方如实报框架未就绪。
+     */
+    private static String accessibilityFallback(String name, JSONObject args) throws Exception {
+        if ("snapshot".equals(name)) return snapshot();
+        if ("read".equals(name)) return read(args);
+        if ("click".equals(name)) return clickByName(args);
+        if ("input_text".equals(name)) return inputText(args);
+        if ("confirm_bid".equals(name)) return clickFirst(new String[]{"确认出价", "确认", "确定"}, "确认出价");
+        if ("give_up_bid".equals(name)) return clickFirst(new String[]{"本轮弃权", "弃权"}, "本轮弃权");
+        if ("open_bid_history".equals(name)) return openBidHistory();
+        if ("info_decide".equals(name)) return infoDecide(args);
+        if ("bid_price".equals(name)) return bidPrice(args);
+        return null;
+    }
+
+    /** 给降级结果打标：AI 必须能一眼看出这不是内嵌框架的画面语义结果。 */
+    private static String markDegraded(String raw, String name) {
+        try {
+            JSONObject o = new JSONObject(raw);
+            o.put("degraded", true);
+            o.put("source", "accessibility");
+            o.put("note", "内嵌识图框架未就绪，" + name
+                    + " 本次走系统无障碍控件树降级；游戏自绘画面通常不暴露这类控件，"
+                    + "请结合 screenshot 看图自行判断，不要把它当作画面语义事实");
+            return o.toString();
+        } catch (Throwable ignored) {
+            return raw;
+        }
+    }
+
     public static String execute(String name, JSONObject args, AiTools.Callbacks cb) {
         JSONObject out = new JSONObject();
         try {
             if (args == null) args = new JSONObject();
             if (isFrameworkTool(name)) {
-                // 正式包的唯一正解：进程内调 tools_server._dispatch_tool -> Framework。
-                // 引擎没起来时明确报真实原因，不再静默退化成无障碍控件树（语义完全不同，
-                // 游戏也没有这类控件），也不假装"工具可用"。
+                // 正式包正解：进程内调 tools_server._dispatch_tool -> Framework。
                 String py = frameworkTool(name, args);
-                if (py != null && pyOk(py)) return py;
-                if (py != null) return py;   // 框架内层真实失败，原样交给 AI，不伪装成"未就绪"
+                if (py != null) return py;   // 框架内层真实结果或失败，原样交给 AI
+                // 框架没起来：走无障碍控件树降级，保住冷启动/权限未给时的基本能力。
+                // 结果打 degraded 标记，AI 知道这是系统控件树而非画面语义组件。
+                String fb = accessibilityFallback(name, args);
+                if (fb != null) return markDegraded(fb, name);
                 out.put("ok", false);
                 out.put("error", "识图框架未就绪（" + AiPython.lastError()
-                        + "）；" + name + " 属于内嵌框架语义工具，不能用无障碍控件树替代。"
-                        + "请确认映射采集在跑、框架已启动，或改用 screenshot 看图自行判断");
+                        + "）；" + name + " 暂无对等降级能力，请确认映射采集在跑、框架已启动，"
+                        + "或改用 screenshot 看图自行判断");
                 return out.toString();
             }
             if ("screen_nodes".equals(name)) return screenNodes(args);
             if ("touch".equals(name)) return touch(args);
             if ("screenshot".equals(name)) return screenshot();
-            if ("snapshot".equals(name)) return snapshot();
-            if ("read".equals(name)) return read(args);
-            if ("click".equals(name)) return clickByName(args);
-            if ("input_text".equals(name)) return inputText(args);
-            if ("confirm_bid".equals(name)) return clickFirst(new String[]{"确认出价", "确认", "确定"}, "确认出价");
-            if ("give_up_bid".equals(name)) return clickFirst(new String[]{"本轮弃权", "弃权"}, "本轮弃权");
-            if ("open_bid_history".equals(name)) return openBidHistory();
-            if ("info_decide".equals(name)) return infoDecide(args);
-            if ("bid_price".equals(name)) return bidPrice(args);
             if ("view_intel_history".equals(name)) {
                 String py = frameworkTool(name, args);
-                if (py != null && pyOk(py)) return py;
-                return viewIntelHistory();   // 引擎没就绪时直接读本地记录，不让 AI 卡在重试
+                if (py != null) return py;
+                return viewIntelHistory();   // 引擎没就绪时读真实本地累积记录，不让 AI 卡在重试
             }
             if ("read_map".equals(name)) return readMap(args);
             if ("start_monitor".equals(name)) return startMonitor(args);
             if ("check_monitor".equals(name)) return checkMonitor(args);
             if ("web_search".equals(name)) return webSearch(args);
-            if ("inspect_cell".equals(name) || "read_grid_count".equals(name) || "grid_cells".equals(name)
-                    || "check_intel_now".equals(name) || "info_cards".equals(name)) {
-                String py = frameworkTool(name, args);
-                if (py != null && pyOk(py)) return py;
-                if (py != null) return py;
-                out.put("ok", false);
-                out.put("error", "识图引擎未就绪（" + AiPython.lastError()
-                        + "），不要重复调用此工具；改用 screenshot 看图、screen_nodes 读控件，或 view_intel_history 查本地记录，再自行判断");
-                return out.toString();
-            }
             out.put("ok", false);
             out.put("error", "未知工具：" + name);
         } catch (Throwable e) {
@@ -568,7 +585,7 @@ public final class AiNativeTools {
         out.put("canvas", new JSONArray(canvas));
         out.put("observations", obs);
         out.put("source", "accessibility");
-        out.put("note", "正式版无画面识图引擎，observations 来自无障碍控件树（文字与可点击组件）；画面细节请用 screenshot");
+        out.put("note", "内嵌识图框架未就绪，本次为系统控件树降级结果；画面细节请用 screenshot 或等待框架启动");
         return out.toString();
     }
 
@@ -855,12 +872,42 @@ public final class AiNativeTools {
         return keys;
     }
 
+    /**
+     * 框架未就绪时的真实本地情报累积：从会话历史里捞被动事件（monitor）与
+     * 情报类工具的历史结果。以前这里恒返回 ok:true + 空 records，是"正式版无自动
+     * 情报记录"的假空壳，AI 查历史永远查不到东西还以为查过了。
+     */
     private static String viewIntelHistory() throws Exception {
+        JSONArray records = new JSONArray();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (AIChatStore.Session s : AIChatStore.sessions) {
+            if (s == null || s.messages == null) continue;
+            for (AIChatStore.Msg m : s.messages) {
+                if (m == null) continue;
+                String body = null;
+                long at = s.updatedAt;
+                if ("monitor".equals(m.role) && m.content != null && !m.content.trim().isEmpty()) {
+                    body = m.content.trim();
+                    at = m.toolUpdatedAt > 0L ? m.toolUpdatedAt : at;
+                } else if (m.isTool() && m.toolResult != null && !m.toolResult.trim().isEmpty()
+                        && ("check_intel_now".equals(m.toolName) || "info_cards".equals(m.toolName)
+                            || "view_intel_history".equals(m.toolName) || "open_bid_history".equals(m.toolName))) {
+                    body = m.toolResult.trim();
+                    at = m.toolUpdatedAt > 0L ? m.toolUpdatedAt : at;
+                }
+                if (body == null || !seen.add(body)) continue;
+                JSONObject r = new JSONObject();
+                r.put("text", body.length() > 4000 ? body.substring(0, 4000) : body);
+                r.put("at", at);
+                records.put(r);
+            }
+        }
         JSONObject out = new JSONObject();
         out.put("ok", true);
-        out.put("records", new JSONArray());
-        out.put("total", 0);
-        out.put("note", "正式版无自动情报记录；情报请通过 screenshot / screen_nodes 主动读取");
+        out.put("records", records);
+        out.put("total", records.length());
+        out.put("source", "local_chat_history");
+        out.put("note", "内嵌框架未就绪，以下为本地会话累积的被动情报/历史结果；不是框架内的完整记录");
         return out.toString();
     }
 
