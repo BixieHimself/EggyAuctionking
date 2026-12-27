@@ -130,9 +130,16 @@ def template_boxes(fw: "Framework") -> dict:
             ],
         }
     # ★ 你说的核对值：不含 2.png 键盘那一大堆按键，剩下应该是 33 个
-    keypad_png = "2.png"
-    non_keypad = {p: v for p, v in out.items() if p != keypad_png}
-    kp_count = out.get(keypad_png, {}).get("count", 0)
+    # png_files 存的是包内完整路径；「图片量化 pro.ppt」把标注层放在
+    # 「图片量化/」子目录下，键是 图片量化/2.png。按完整路径精确比 "2.png"
+    # 会让 keypad_boxes 恒为 0、total_excluding_keypad 把 15 个键全算进去。
+    # 与 registry._build / blob() 一致，一律按 basename 认。
+    from os import path as _osp
+    def _is_keypad(key: str) -> bool:
+        return _osp.basename(key) == "2.png"
+    keypad_keys_list = [v for k, v in out.items() if _is_keypad(k)]
+    non_keypad = {k: v for k, v in out.items() if not _is_keypad(k)}
+    kp_count = sum(v["count"] for v in keypad_keys_list)
     total = sum(v["count"] for v in out.values())
     return {
         "pngs": out,
