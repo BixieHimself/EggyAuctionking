@@ -276,7 +276,9 @@ public class AIConfig {
                         JSONObject dfn = dst.optJSONObject("function");
                         if (dfn == null) { dfn = new JSONObject(); dst.put("function", dfn); }
                         String name = fn.optString("name", "");
-                        if (!name.isEmpty()) dfn.put("name", dfn.optString("name", "") + name);
+                        // 部分兼容网关每个分片都重复带完整 name；累加会变成 "readreadread"，
+                        // 让 AI 调到一个根本不存在的工具名。只在第一次拿到时设一次。
+                        if (!name.isEmpty() && dfn.optString("name", "").isEmpty()) dfn.put("name", name);
                         dfn.put("arguments", dfn.optString("arguments", "") + fn.optString("arguments", ""));
                     }
                 }
@@ -569,9 +571,11 @@ public class AIConfig {
                 }
                 if (sse) {
                     SseState state = new SseState();
+                    StringBuilder raw = new StringBuilder();
                     try (BufferedReader br = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
                         String line;
                         while ((line = br.readLine()) != null) {
+                            raw.append(line).append('\n');
                             String trimmed = line.trim();
                             if (!trimmed.startsWith("data:")) continue;
                             String d = trimmed.substring(5).trim();
@@ -592,6 +596,20 @@ public class AIConfig {
                         }
                     }
                     root = state.toRoot();
+                    // 有些兼容网关把 Content-Type 标成 event-stream，实际回一个完整的
+                    // /chat/completions JSON（没有 data: 前缀）。上面整段会被逐行跳过，
+                    // state 全空 → 报"接口未返回内容"，AI 连一次工具都调不出来。
+                    // 此时把原始正文按普通 JSON 再解析一次，两种口径都吃得住。
+                    JSONObject first = root.optJSONArray("choices") == null ? null
+                            : root.optJSONArray("choices").optJSONObject(0);
+                    JSONObject msg = first == null ? null : first.optJSONObject("message");
+                    if ((msg == null || (msg.optString("content", "").isEmpty()
+                            && msg.optJSONArray("tool_calls") == null)) && raw.length() > 0) {
+                        try {
+                            JSONObject full = new JSONObject(raw.toString().trim());
+                            if (full.optJSONArray("choices") != null) root = full;
+                        } catch (Throwable ignored) {}
+                    }
                 } else {
                     String body = readStream(stream, false);
                     root = body.trim().startsWith("data:") ? parseSse(body) : new JSONObject(body);

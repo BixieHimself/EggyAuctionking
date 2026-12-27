@@ -116,10 +116,21 @@ def configure(archive_path=None):
                                "trace": traceback.format_exc()[-800:]})
         # 框架装载成功后挂上 OCR 本体，read / read_map 裁框识字才不是空喊
         ocr = install_ocr()
+        # 装载诊断：Framework 的语义工具全部按「标注层 PNG 里的绿框/红框」建组件并按
+        # labels.SEMANTIC 补语义名。素材包若只带官方贴图、不带标注层，registry 会从贴图里
+        # 抠出几个无名框，read/click/bid_price 等全部报「找不到对应组件」「包里没有 4.1.png」。
+        # 这里如实给出语义组件数，让上层能一眼看出框架是"装上了"还是"有可用语义"。
+        semantic = 0
+        try:
+            if _ts._fw is not None:
+                semantic = sum(1 for c in _ts._fw.registry.all() if getattr(c, "name", ""))
+        except Exception:
+            pass
         _CONFIGURED = True
         return _dumps({"ok": True, "archive": os.environ.get("IMAGEQUANT_ARCHIVE", ""),
                        "loaded": _ts._fw is not None, "error": _ts._fw_error,
-                       "assets": assets_ok, "ocr": ocr})
+                       "assets": assets_ok, "ocr": ocr,
+                       "semantic_components": semantic})
     except Exception as exc:
         return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})
 

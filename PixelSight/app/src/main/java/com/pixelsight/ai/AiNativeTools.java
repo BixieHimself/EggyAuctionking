@@ -92,7 +92,16 @@ public final class AiNativeTools {
             if (!root.optBoolean("ok", false)) {
                 JSONObject e = new JSONObject();
                 e.put("ok", false);
-                e.put("error", root.optString("error", "识图框架工具执行失败"));
+                String why = root.optString("error", "识图框架工具执行失败");
+                e.put("error", why);
+                // 标注层缺失是资产状态，不是这次调用的参数/时机问题：结构化标出来，
+                // 免得同一类错误被当成偶发失败反复重试。不写指导性话术。
+                if (isAnnotationLayerError(why)) {
+                    e.put("reason", "annotation_layer_missing");
+                    e.put("available", new JSONArray(java.util.Arrays.asList("screenshot", "touch", "screen_nodes")));
+                } else if (why.contains("没有收到任何画面") || why.contains("当前没有可用帧")) {
+                    e.put("reason", "frame_source_missing");
+                }
                 return e.toString();
             }
             JSONObject r = root.optJSONObject("result");
@@ -197,6 +206,14 @@ public final class AiNativeTools {
             } catch (Throwable ignored) {}
         }
         return out.toString();
+    }
+
+    /** 框架依赖标注层 PNG 建组件；这些报错来自素材本身，重试多少次都一样。 */
+    private static boolean isAnnotationLayerError(String err) {
+        if (err == null) return false;
+        return err.contains("包里没有") || err.contains("里没找到绿框")
+                || err.contains("找不到对应组件") || err.contains("没找到名为")
+                || err.contains("没有这个组件");
     }
 
     /** 内嵌 Python 工具结果是否真的成功；失败结果一律视为"引擎未就绪"走降级。 */

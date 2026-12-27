@@ -175,17 +175,31 @@ public final class AiPython {
         return r != null && (r.contains("\"ok\":true") || r.contains("\"ok\": true"));
     }
 
+    /** assets 内素材包的内容指纹（长度 + CRC32）。版本号恒定 1.0.0:1，覆盖安装后
+     *  素材包内容更新却永远不会被重拷，框架一直读旧标注；必须按内容判定。 */
+    private static String archiveFingerprint(Context app) {
+        try {
+            java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+            byte[] buf = new byte[16384];
+            long len = 0;
+            InputStream in = app.getAssets().open(ASSET_ARCHIVE);
+            try {
+                int n;
+                while ((n = in.read(buf)) > 0) { crc.update(buf, 0, n); len += n; }
+            } finally { try { in.close(); } catch (Throwable ignored) {} }
+            return len + ":" + Long.toHexString(crc.getValue());
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     /** 将 APK assets 内的素材包复制到应用私有目录，供 imagequant 直接以文件系统路径读取。 */
     private static File ensureArchive(Context app) {
         try {
             File out = new File(app.getFilesDir(), ARCHIVE_NAME);
-            String ver = "1";
-            try {
-                android.content.pm.PackageInfo pi = app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
-                if (pi != null && pi.versionName != null) ver = pi.versionName + ":" + pi.versionCode;
-            } catch (Throwable ignored) {}
+            String ver = archiveFingerprint(app);
             SharedPreferences sp = app.getSharedPreferences("pixelsight_py", Context.MODE_PRIVATE);
-            if (out.isFile() && out.length() > 0 && ver.equals(sp.getString("archive_ver", ""))) return out;
+            if (!ver.isEmpty() && out.isFile() && out.length() > 0 && ver.equals(sp.getString("archive_ver", ""))) return out;
 
             File tmp = new File(app.getFilesDir(), ARCHIVE_NAME + ".tmp");
             AssetManager am = app.getAssets();
