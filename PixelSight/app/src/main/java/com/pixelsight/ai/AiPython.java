@@ -108,7 +108,7 @@ public final class AiPython {
                 }
                 Log.i(TAG, "embedded python configured: " + summarize(conf));
                 try {
-                    org.json.JSONArray cv = new org.json.JSONArray(conf).optJSONArray("canvas");
+                    org.json.JSONArray cv = new org.json.JSONObject(conf).optJSONArray("canvas");
                     if (cv != null && cv.length() >= 2 && cv.optInt(0) > 0 && cv.optInt(1) > 0) {
                         canvasW = cv.optInt(0);
                         canvasH = cv.optInt(1);
