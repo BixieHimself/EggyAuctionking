@@ -185,6 +185,10 @@ def push_frame_jpeg(data):
                 _ts._drive_grid_query_cursor(fw)
             except Exception:
                 pass
+            try:
+                _ts._drive_char_skill(fw)
+            except Exception:
+                pass
         return '{"ok":true}'
     except Exception as exc:
         return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})

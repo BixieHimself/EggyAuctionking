@@ -244,6 +244,14 @@ public class AiTools {
             addTool(arr, "read_grid_count", "读取藏品箱格子总数（如 80 格 / 130 格）。", none);
             addTool(arr, "grid_cells", "读取格子矩阵每格的位置、坐标与内容概览。", none);
             addTool(arr, "view_intel_history", "查看框架累积的情报历史记录，不碰画面（不依赖画面时机，保留主动）。", none);
+            // 框架内部状态的唯一 AI 入口：逐帧模板匹配 / 门控 / 触发器 / 角色技能弹窗 /
+            // 按钮灰态 / 模板框 / 键盘与按钮框等只读汇总。此前这些状态全写在框架里，
+            // 但没有任何工具能读、也不推事件，AI 只能用 OCR 文字，等于用不了框架。
+            JSONObject stateProps = new JSONObject();
+            stateProps.put("section", prop("string", "可选，只读某一段状态；不传返回全部。例如 character_skill / intel_popup / visual_trigger / template_boxes"));
+            addTool(arr, "framework_state",
+                    "只读汇总内嵌识图框架的内部状态：每帧模板匹配、门控、触发器、角色技能情报弹窗、按钮灰态、标注层模板框、出价键盘与面板按钮、最近一次格子自动查询。不推帧、不点击、不改历史。",
+                    objSchema(new String[0], stateProps));
             // check_intel_now 不再作为 AI 可调用工具暴露：情报揭晓时机由画面模板决定，盲调必落错帧；
             // 改为 intel_revealed 被动事件附带文字。桥接侧 _call_tool("check_intel_now") 与
             // actionPhrase 分支保留，仅供兜底。
@@ -337,7 +345,7 @@ public class AiTools {
     /** 只有这几类工具真正需要无障碍服务：落地手势、读系统控件树。 */
     private static boolean needsAccessibility(String name) {
         // 会落地成无障碍手势的工具（含框架产动作的语义工具）都要求无障碍服务；
-        // 只读类（read/snapshot/格子/情报/地图）只需要内嵌框架与映射帧源。
+        // 只读类（read/snapshot/格子/情报/地图/framework_state）只需要内嵌框架与映射帧源。
         if (name == null) return false;
         switch (name) {
             case "touch": case "screen_nodes": case "click": case "input_text":
@@ -579,6 +587,9 @@ public class AiTools {
             if ("grid_queried".equals(event)) {
                 return formatGridQueried(ev);
             }
+            if ("char_skill".equals(event)) {
+                return formatCharSkill(ev);
+            }
             if ("game_start".equals(event) || "game_end".equals(event)) {
                 return formatGameBoundary(ev);
             }
@@ -643,6 +654,24 @@ public class AiTools {
         if (idx >= 0) sb.append("\n记录序号（全局递增）：").append(idx);
         if (total >= 0) sb.append("\n本局累积记录数：").append(total);
         sb.append("\n如需完整累积历史可调用 view_intel_history。");
+        return sb.toString();
+    }
+
+    /** 角色技能情报弹窗：出现/消失边沿，带绿框坐标与两路模板分数，不 OCR 文案。 */
+    private static String formatCharSkill(JSONObject ev) {
+        String msg = ev.optString("message", "");
+        if (msg.isEmpty()) msg = ev.optBoolean("visible", false)
+                ? "角色技能情报弹窗已出现" : "角色技能情报弹窗已消失";
+        StringBuilder sb = new StringBuilder(msg.trim());
+        JSONArray box = ev.optJSONArray("box");
+        if (box != null && box.length() >= 4) {
+            sb.append("；绿框 ").append(box.optInt(0)).append(",").append(box.optInt(1))
+              .append("~").append(box.optInt(2)).append(",").append(box.optInt(3));
+        }
+        if (ev.has("whole_score") || ev.has("band_score")) {
+            sb.append("；模板分数 ").append(ev.optDouble("whole_score", 0))
+              .append(" / ").append(ev.optDouble("band_score", 0));
+        }
         return sb.toString();
     }
 

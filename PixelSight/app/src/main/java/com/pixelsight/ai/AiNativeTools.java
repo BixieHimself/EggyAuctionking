@@ -58,7 +58,8 @@ public final class AiNativeTools {
     };
 
     /**
-     * 语义工具（组件/格子/出价/情报）全部属于内嵌 imagequant 框架，不是无障碍控件树。
+     * 语义工具（组件/格子/出价/情报）与 framework_state（框架内部状态只读汇总）
+     * 全部属于内嵌 imagequant 框架，不是无障碍控件树。
      * 游戏是自绘画面，不会向外暴露"格数/第几轮/价值大于"这类控件；这些名字来自
      * Framework.Registry 从标注包加载的语义组件（绿框/蓝框），read() 裁框跑 OCR，
      * click() 取框中心产出动作交给 ActionSink。文件里的无障碍控件树实现不是这些语义
@@ -73,7 +74,7 @@ public final class AiNativeTools {
             case "bid_price": case "confirm_bid": case "give_up_bid":
             case "info_cards": case "info_decide": case "open_bid_history":
             case "inspect_cell": case "read_grid_count": case "grid_cells":
-            case "check_intel_now":
+            case "check_intel_now": case "framework_state":
                 return true;
             default: return false;
         }

@@ -51,6 +51,7 @@ _monitor_lock = threading.Lock()
 # 只在本进程内增长，保留最近 _PASSIVE_MAX 条；seq 单调递增，供客户端 after 游标轮询。
 _passive_events = []
 _passive_seq = 0
+_char_skill_seen = False
 _passive_lock = threading.Lock()
 _PASSIVE_MAX = 100
 _passive_error = None
@@ -766,6 +767,8 @@ def _call_tool(name, args):
         return _do_screen_nodes(args)
     if name == "read_map":
         return _do_read_map(args)
+    if name == "framework_state":
+        return _do_framework_state(args)
     raise ValueError("未知工具或该工具不能直接执行：" + str(name))
 
 
@@ -1203,6 +1206,27 @@ def _drive_grid_query_cursor(fw):
         _remember_passive_error("grid_queried 事件组装失败", exc)
 
 
+def _drive_char_skill(fw):
+    """角色技能情报弹窗出现/消失边沿推被动事件（与正式包同口径）。"""
+    global _char_skill_seen
+    try:
+        vis = fw.visual.char_skill_visible(fw.latest_frame())
+    except Exception as exc:
+        _remember_passive_error("char_skill 探测失败", exc)
+        return
+    visible = bool(vis.get("visible"))
+    if visible == _char_skill_seen:
+        return
+    _char_skill_seen = visible
+    cs = fw.registry.by_name("角色技能情报")
+    box = cs[0].box.as_list() if cs else [358, 249, 921, 386]
+    _emit_passive("char_skill",
+                  "角色技能情报弹窗已出现" if visible else "角色技能情报弹窗已消失",
+                  visible=visible, box=box, signal="【角色技能】",
+                  whole_score=(vis.get("whole") or {}).get("score"),
+                  band_score=(vis.get("band") or {}).get("score"))
+
+
 def _push_frame(args):
     try:
         from PIL import Image
@@ -1221,9 +1245,65 @@ def _push_frame(args):
         # ---- 工具层被动源胶水：任何异常只记 _passive_error，不得让 /frame 失败 ----
         _drive_intel_memory(fw)
         _drive_grid_query_cursor(fw)
+        _drive_char_skill(fw)
         return {"ok": True, "pushed": True}
     except Exception as exc:
         return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+
+
+def _normalize_result(res):
+    """把 _call_tool 的任意返回统一成 dict（与正式包 tools_server 同口径）。"""
+    if isinstance(res, dict):
+        return res
+    if res is None:
+        return {"ok": True, "result": None}
+    to_dict = getattr(res, "to_dict", None)
+    if callable(to_dict):
+        try:
+            d = to_dict()
+            if isinstance(d, dict):
+                return d
+        except Exception:
+            pass
+    import dataclasses
+    if dataclasses.is_dataclass(res):
+        try:
+            return dataclasses.asdict(res)
+        except Exception:
+            pass
+    ok = getattr(res, "ok", None)
+    return {"ok": bool(ok) if isinstance(ok, bool) else True, "result": str(res)}
+
+
+def _do_framework_state(args):
+    fw = _load_fw()
+    section = str(args.get("section") or "all").strip()
+    out = {"ok": True, "section": section, "states": {}}
+    def put(key, fn):
+        try: out["states"][key] = fn()
+        except Exception as exc: out["states"][key] = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+    probes = {
+        "character_skill": lambda: fw.read_character_skill(),
+        "intel_popup": lambda: fw.intel_popup_state(),
+        "occlusion": lambda: fw.occlusion_state(),
+        "visual_trigger": lambda: fw.grid_visual_trigger_state(),
+        "grid_trigger": lambda: fw.grid_trigger_state(),
+        "round_watcher": lambda: fw.round_watcher_state(),
+        "button_states": lambda: __import__("imagequant.button_state", fromlist=["button_states"]).button_states(fw),
+        "template_boxes": lambda: fw.template_boxes(),
+        "bid_keyboard": lambda: fw.bid_keyboard(),
+        "panel_buttons": lambda: fw.panel_buttons(),
+        "bid_input_state": lambda: fw.bid_input_state(),
+        "grid_last_query": lambda: fw.grid_last_query(),
+        "manifest": lambda: fw.registry.manifest(),
+    }
+    if section != "all":
+        if section not in probes:
+            return {"ok": False, "error": "未知状态段：" + section, "available": sorted(probes)}
+        put(section, probes[section])
+    else:
+        for k, fn in probes.items(): put(k, fn)
+    return out
 
 
 def _dispatch_tool(name, args):
@@ -1234,14 +1314,14 @@ def _dispatch_tool(name, args):
     if name == "web_search":
         return _web_search(args)
     try:
-        res = _call_tool(name, args)
+        res = _normalize_result(_call_tool(name, args))
         # 根 ok 必须反映内层结果的真实成败。以前无条件 {"ok": True, "result": res}，
         # 而 Framework / _do_screenshot / _do_touch 等会返回 {"ok": False, "error": ...}，
         # 外层 ok=True 就把内层失败盖住了——这是底层代码伪造工具执行成功，不是模型的问题。
         # HTTP /tool、monitor、任何不解包的调用方都只看根 ok，所以从这一层就如实透传。
-        ok = bool(res.get("ok", True)) if isinstance(res, dict) else True
+        ok = bool(res.get("ok", True))
         out = {"ok": ok, "tool": name, "result": res}
-        if not ok and isinstance(res, dict) and res.get("error"):
+        if not ok and res.get("error"):
             out["error"] = str(res["error"])
         return out
     except Exception as exc:
