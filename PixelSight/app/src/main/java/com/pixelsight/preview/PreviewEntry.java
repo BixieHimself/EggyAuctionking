@@ -39,6 +39,13 @@ public class PreviewEntry implements UiPlugin {
 
     /** 授权页返回后的重检退避：部分 ROM 的权限状态同步有数百毫秒延迟。 */
     private static final long[] PERMISSION_RETRY = {0L, 150L, 400L, 1000L};
+
+    /**
+     * 调试期开关：true = 跳过 B 站扫码登录 / 人机验证 / 账号校验，直接装配主面板与悬浮球。
+     * 认证代码一行未删（PanelAuthView、BiliAuth、assets 里登录页与极验脚本全部保留），
+     * 改回 false 即恢复完整链路。仅用于频繁装小版本调 bug，不进任何业务逻辑。
+     */
+    private static final boolean DEBUG_BYPASS_AUTH = true;
     private static final android.os.Handler MAIN =
             new android.os.Handler(android.os.Looper.getMainLooper());
     private static android.app.Application.ActivityLifecycleCallbacks PERMISSION_CALLBACKS;
@@ -96,10 +103,22 @@ public class PreviewEntry implements UiPlugin {
         // 视频背景：垫在第 0 层（游戏行业通用 center-crop 方案）；渐变保留为加载/失败兜底
         com.pixelsight.gui.VideoBackdrop.install(rootLayout, host);
 
-        // 先只显示开机品牌动画与登录/校验面板；认证完成后移除它，装配真正的主面板与悬浮球。
         // 先创建主面板实例但不挂载到界面，让外观设置（圆角、主题等）按持久化配置加载。
         clickGuiView = new ClickGuiView(host);
         clickGuiView.setElevation(20f);
+        host.setContentView(rootLayout);
+        hostActivity = host;
+        hostRootLayout = rootLayout;
+
+        if (DEBUG_BYPASS_AUTH) {
+            // 等价于一次恒真的 onAuthCompleted：不创建认证面板（WebView、二维码轮询、
+            // 极验、账号校验、网络请求全不启动），也不挂开机品牌动画，直接装配。
+            installOverlayPermissionMonitor(host);
+            attachMainUi(host, rootLayout);
+            return;
+        }
+
+        // 先只显示开机品牌动画与登录/校验面板；认证完成后移除它，装配真正的主面板与悬浮球。
         final com.pixelsight.gui.NewImagePanelView newPanel = new com.pixelsight.gui.NewImagePanelView(host);
         rootLayout.addView(newPanel, new FrameLayout.LayoutParams(-1, -1));
         final com.pixelsight.gui.PanelAuthView authPanel = new com.pixelsight.gui.PanelAuthView(host);
@@ -111,9 +130,6 @@ public class PreviewEntry implements UiPlugin {
             }
         });
         rootLayout.addView(authPanel, new FrameLayout.LayoutParams(-1, -1));
-        host.setContentView(rootLayout);
-        hostActivity = host;
-        hostRootLayout = rootLayout;
         installOverlayPermissionMonitor(host);
     }
 
