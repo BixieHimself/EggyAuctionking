@@ -14,6 +14,19 @@ from typing import Any
 from .colors import COLOR_KINDS, COLOR_NOTES
 from .extractor import extract_boxes
 from .labels import DROPPED_IDS, apply_semantic_labels, split_merged_components
+
+# 「图片量化 pro.ppt」把标注层整体改了名（内容逐字节相同）：
+#   labels.PRO_ID_ALIASES 处理的是「组件 id 级」语义映射，但 keypad.py / api.py /
+#   visual_match.py 会直接按旧文件名调 blob() 取 PNG 字节抠框，那里没有别名层，
+#   pro 包上就会报「包里没有 4.1.png」。这里补「文件名级」回退。
+PNG_FILE_ALIASES: dict[str, tuple[str, ...]] = {
+    "3.png":        ("3.4.png",),
+    "4.1.png":      ("6.1.png",),
+    "4.2.1.png":    ("6.2.1.png",),
+    "5.4.2.1.png":  ("6.5.2.1.png",),
+    "6.png":        ("7.png",),
+    "10.9.7.8.png": ("11.10.9.8.png",),
+}
 from .models import Box, Component, Kind
 from .naming import is_image, is_jpg, is_png, jpg_label, jpg_number, png_targets
 
@@ -55,6 +68,12 @@ class Registry:
                 if no is not None:
                     self.jpg_files[no] = n
             elif is_png(n):
+                # imagequant/assets/ 下是官方贴图与识别模板，不是标注层。
+                # 旧实现把所有 .png 一律收进 png_files 抠框，交付包里 41 张贴图
+                # 会被误当成 9 张标注层，抠出一堆无名组件，还污染 template_boxes。
+                norm = n.replace("\\", "/")
+                if "/assets/" in norm or norm.startswith("assets/"):
+                    continue
                 self.png_files.append(n)
 
         self._build(blobs)
@@ -69,8 +88,16 @@ class Registry:
         base = ospath.basename(str(name))
         if base in self._blobs:
             return self._blobs[base]
-        return next((v for k, v in self._blobs.items()
-                     if ospath.basename(k) == base), None)
+        hit = next((v for k, v in self._blobs.items()
+                    if ospath.basename(k) == base), None)
+        if hit is not None:
+            return hit
+        for alias in PNG_FILE_ALIASES.get(base, ()):
+            hit = next((v for k, v in self._blobs.items()
+                        if ospath.basename(k) == alias), None)
+            if hit is not None:
+                return hit
+        return None
 
     def _build(self, blobs: dict[str, bytes]) -> None:
         self.components.clear()
