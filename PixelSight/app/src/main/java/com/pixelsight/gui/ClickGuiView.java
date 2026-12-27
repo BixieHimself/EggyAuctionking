@@ -4625,11 +4625,23 @@ public class ClickGuiView extends View {
     private List<AIConfig.ChatMessage> buildAiHistory(AIChatStore.Session session) {
         List<AIConfig.ChatMessage> history = new ArrayList<>();
         history.add(new AIConfig.ChatMessage("system", AiPrompt.systemPrompt()));
-        for (AIChatStore.Msg m : session.messages) {
+        // 图片上下文只保留最近一张。进程内每张 injected 截图消息都带 transientMedia
+        // （不落盘、重启才退化），若全量发，每轮请求都会把所有历史截图重发给模型：
+        // 2400x1176 的 JPEG base64 约 0.31MB/张，多轮后请求体数 MB，视觉推理首字节
+        // 延迟剧增；叠加 stream 长连接，就表现为「一直正在思考，最后超时自己关闭」。
+        // tool 结果里的 <image attached> 短标记仍完整保留，tool_calls 配对不受影响。
+        int lastImageIdx = -1;
+        for (int i = 0; i < session.messages.size(); i++) {
+            AIChatStore.Msg x = session.messages.get(i);
+            if (x.injected && x.transientMedia != null) lastImageIdx = i;
+        }
+        for (int i = 0; i < session.messages.size(); i++) {
+            AIChatStore.Msg m = session.messages.get(i);
             if ("user".equals(m.role)) {
                 // 落盘回放的截图注入消息没有 transientMedia（图片不落盘），
-                // 只剩「当前屏快照（附图）」这句无图提示，不能再当事实注入给模型。
-                if (m.injected && m.transientMedia == null) continue;
+                // 只剩「当前屏快照（附图）」这句无图提示；更早的截图上下文同理，
+                // 一律不再当事实注入给模型，也不重复占请求体。
+                if (m.injected && (m.transientMedia == null || i != lastImageIdx)) continue;
                 AIConfig.ChatMessage um = new AIConfig.ChatMessage("user", m.content);
                 // 截图等图片上下文：transientMedia 非 null 时作为 content 原样（数组）发给模型
                 if (m.transientMedia != null) um.contentObj = m.transientMedia;

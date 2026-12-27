@@ -653,6 +653,11 @@ public class AIConfig {
                 final JSONArray finalTools = toolCalls;
                 final String finalReasoning = reasoning == null ? "" : reasoning;
                 new Handler(Looper.getMainLooper()).post(() -> callback.onAssistant(finalReply, finalTools, finalReasoning));
+            } catch (java.net.SocketTimeoutException e) {
+                // 流式工具请求长时间没有任何 data: 增量时，给出可诊断的结束原因，
+                // 而不是只显示底层 "Read timed out" 让人误以为应用死了。
+                new Handler(Looper.getMainLooper()).post(() -> callback.onError(
+                        "模型长时间未返回内容（流式读取超时）；检查模型是否支持看图与网关连接"));
             } catch (Throwable e) {
                 final String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                 new Handler(Looper.getMainLooper()).post(() -> callback.onError(msg));
