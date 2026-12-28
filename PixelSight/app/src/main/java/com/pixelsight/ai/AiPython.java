@@ -108,7 +108,9 @@ public final class AiPython {
                 try {
                     org.json.JSONObject o = new org.json.JSONObject(conf);
                     if (!o.optBoolean("ok", false) || !o.optBoolean("loaded", false)) {
-                        lastError = "python configure failed: " + o.optString("error", conf);
+                        lastError = "python configure failed: " + o.optString("error", conf)
+                                + " | pyroot=" + (pyRoot == null ? "null" : pyRoot.getAbsolutePath())
+                                + " | loader=" + o.optString("loader", "n/a");
                         Log.w(TAG, lastError);
                         return;   // 保留下次重检自动重试
                     }
@@ -267,15 +269,48 @@ public final class AiPython {
             if (!check.isFile()) { deleteRecursively(tmpRoot); return null; }
             deleteRecursively(root);
             if (!tmpRoot.renameTo(root)) {
-                Log.w(TAG, "pyroot rename failed");
+                // 部分厂商文件系统对目录 rename 会失败；退回递归复制，不能静默返回 null，
+                // 否则 configure 又退回单参旧路径，AssetFinder 报错原样复现。
+                Log.w(TAG, "pyroot rename failed, fallback to copy");
+                if (!root.mkdirs() && !root.isDirectory()) { deleteRecursively(tmpRoot); return null; }
+                if (!copyRecursively(tmpRoot, root)) { deleteRecursively(tmpRoot); return null; }
                 deleteRecursively(tmpRoot);
-                return null;
             }
             sp.edit().putString("pyroot_ver", ver).apply();
             return new File(root, "imagequant/__init__.py").isFile() ? root : null;
         } catch (Throwable t) {
             Log.w(TAG, "extract pyroot failed: " + t);
             return null;
+        }
+    }
+
+    private static boolean copyRecursively(File src, File dst) {
+        if (src == null || !src.isDirectory()) return false;
+        try {
+            File[] kids = src.listFiles();
+            if (kids == null) return false;
+            byte[] buf = new byte[16384];
+            for (File k : kids) {
+                File out = new File(dst, k.getName());
+                if (k.isDirectory()) {
+                    if (!out.exists() && !out.mkdirs()) return false;
+                    if (!copyRecursively(k, out)) return false;
+                } else {
+                    InputStream in = new FileInputStream(k);
+                    OutputStream os = new FileOutputStream(out);
+                    try {
+                        int n;
+                        while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                    } finally {
+                        try { in.close(); } catch (Throwable ignored) {}
+                        try { os.close(); } catch (Throwable ignored) {}
+                    }
+                }
+            }
+            return true;
+        } catch (Throwable t) {
+            Log.w(TAG, "pyroot copy failed: " + t);
+            return false;
         }
     }
 

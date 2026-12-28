@@ -162,8 +162,10 @@ def configure(archive_path=None, py_root=None):
                 _ts._load_fw()
             except Exception as exc:
                 return _dumps({"ok": False,
-                               "error": "%s: %s" % (type(exc).__name__, exc),
-                               "trace": traceback.format_exc()[-800:]})
+                               "error": "%s: %s | loader=%s" % (
+                                   type(exc).__name__, exc, loader or "none"),
+                               "trace": traceback.format_exc()[-800:],
+                               "loader": loader})
         # 框架装载成功后挂上 OCR 本体，read / read_map 裁框识字才不是空喊
         ocr = install_ocr()
         # 装载诊断：Framework 的语义工具全部按「标注层 PNG 里的绿框/红框」建组件并按
