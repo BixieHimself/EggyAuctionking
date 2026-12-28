@@ -32,32 +32,38 @@ def _dumps(obj):
     return json.dumps(obj, ensure_ascii=False, default=str)
 
 
-def _ensure_assets(archive_path):
-    """保证 imagequant 包内的 assets 是真实文件。
+def _ensure_assets(archive_path, py_root=None):
+    """保证 pyroot/imagequant/assets 全套资产落盘；返回结构化诊断。
 
-    Chaquopy 的 extractPackages 通常已把整个包解压；但部分版本/构建下只有 .py
-    落到真实文件系统，gameplay.py 等模块在 import 时就要 open('assets/gameplay/...')，
-    会直接 FileNotFoundError 让框架起不来。素材包里带了全套 assets，这里补解压一次。
+    框架模块一律按 `dirname(__file__)/assets` 读资源，而 finder 已把 __file__
+    钉到 pyroot，所以这里只认 pyroot 这一个真值源，不再靠 import imagequant
+    猜路径，也不再往 Chaquopy 的 AssetFinder 虚拟目录里写。
     """
+    diag = {"ok": False, "assets": "", "count": 0}
+    if not (py_root and os.path.isdir(str(py_root))):
+        diag["error"] = "no pyroot"
+        return diag
+    target = os.path.join(os.path.abspath(str(py_root)), "imagequant", "assets")
+    diag["assets"] = target
+    probe = os.path.join(target, "gameplay", "枚举与转移表_还原.md")
     try:
-        import imagequant
-        base = os.path.dirname(os.path.abspath(imagequant.__file__))
-        target = os.path.join(base, "assets")
-        probe = os.path.join(target, "gameplay", "枚举与转移表_还原.md")
-        if os.path.isfile(probe):
-            return True
-        import zipfile
-        os.makedirs(target, exist_ok=True)
-        with zipfile.ZipFile(str(archive_path)) as z:
-            for n in z.namelist():
-                if n.startswith("imagequant/assets/") and not n.endswith("/"):
-                    out = os.path.join(target, n[len("imagequant/assets/"):])
-                    os.makedirs(os.path.dirname(out), exist_ok=True)
-                    with open(out, "wb") as f:
-                        f.write(z.read(n))
-        return os.path.isfile(probe)
+        if not os.path.isfile(probe) and archive_path and os.path.isfile(str(archive_path)):
+            import zipfile
+            os.makedirs(target, exist_ok=True)
+            with zipfile.ZipFile(str(archive_path)) as z:
+                for n in z.namelist():
+                    if n.startswith("imagequant/assets/") and not n.endswith("/"):
+                        out = os.path.join(target, n[len("imagequant/assets/"):])
+                        os.makedirs(os.path.dirname(out), exist_ok=True)
+                        with open(out, "wb") as f:
+                            f.write(z.read(n))
+        diag["count"] = sum(len(fs) for _, _, fs in os.walk(target))
+        diag["ok"] = os.path.isfile(probe)
+        if not diag["ok"]:
+            diag["error"] = "probe missing: " + probe
     except Exception as exc:
-        return "%s: %s" % (type(exc).__name__, exc)
+        diag["error"] = "%s: %s" % (type(exc).__name__, exc)
+    return diag
 
 
 class _JavaOcrBackend:
@@ -93,6 +99,81 @@ def install_ocr():
         return "mlkit-text-recognition-chinese"
     except Exception as exc:
         return "%s: %s" % (type(exc).__name__, exc)
+
+
+def _ensure_py_root(archive_path, py_root=None):
+    """保证存在一个真实文件系统目录，其下有 imagequant/ 全套 .py 与 assets/。
+
+    Java 侧 ensurePyRoot() 在部分厂商/分身文件系统上会 rename/复制失败并返回 null，
+    此时 configure 只剩单参、imagequant 落回 Chaquopy AssetFinder 的虚拟路径，
+    所有 `dirname(__file__)/assets/...` 读取全部失效（"资产缺失/模板不可用"）。
+    archive_path 本身就是私有目录里的真实 zip，Python 侧完全能自己解压兜底，
+    不再把这件事的唯一成败压在 Java 那一侧。
+    """
+    import zipfile
+    import shutil
+    diag = {"pyroot": "", "origin": "", "files": 0}
+
+    def usable(root):
+        root = os.path.abspath(str(root))
+        if not os.path.isfile(os.path.join(root, "imagequant", "__init__.py")):
+            return False
+        return os.path.isfile(os.path.join(root, "imagequant", "assets",
+                                          "gameplay", "枚举与转移表_还原.md"))
+
+    if py_root and usable(py_root):
+        root = os.path.abspath(str(py_root))
+        diag.update(pyroot=root, origin="java",
+                    files=sum(len(fs) for _, _, fs in os.walk(
+                        os.path.join(root, "imagequant"))))
+        return root, diag
+    if py_root:
+        diag["origin"] = "java_unusable"
+    else:
+        diag["origin"] = "java_null"
+
+    if not (archive_path and os.path.isfile(str(archive_path))):
+        diag["error"] = "no archive to extract"
+        return None, diag
+
+    base = os.path.dirname(os.path.abspath(str(archive_path)))
+    root = os.path.join(base, "python_real_root")
+    tmp = os.path.join(base, "python_real_root.tmp")
+    try:
+        if os.path.isdir(tmp):
+            shutil.rmtree(tmp, ignore_errors=True)
+        os.makedirs(tmp, exist_ok=True)
+        with zipfile.ZipFile(str(archive_path)) as z:
+            for n in z.namelist():
+                if not n.startswith("imagequant/") or n.endswith("/"):
+                    continue
+                out = os.path.abspath(os.path.join(tmp, n))
+                if not out.startswith(os.path.abspath(tmp) + os.sep):
+                    continue                      # zip-slip
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                with open(out, "wb") as f:
+                    f.write(z.read(n))
+        check = os.path.join(tmp, "imagequant", "__init__.py")
+        if not os.path.isfile(check):
+            diag["error"] = "zip has no imagequant/__init__.py"
+            return None, diag
+        if os.path.isdir(root):
+            shutil.rmtree(root, ignore_errors=True)
+        try:
+            os.rename(tmp, root)
+        except OSError:
+            shutil.copytree(tmp, root)
+            shutil.rmtree(tmp, ignore_errors=True)
+        if not usable(root):
+            diag["error"] = "extracted pyroot assets incomplete"
+            return None, diag
+        diag.update(pyroot=root, origin="python_self_extract",
+                    files=sum(len(fs) for _, _, fs in os.walk(
+                        os.path.join(root, "imagequant"))))
+        return root, diag
+    except Exception as exc:
+        diag["error"] = "%s: %s" % (type(exc).__name__, exc)
+        return None, diag
 
 
 def _install_real_package_finder(py_root):
@@ -141,14 +222,23 @@ def configure(archive_path=None, py_root=None):
     global _CONFIGURED
     try:
         loader = ""
-        if py_root:
+        root_diag = {}
+        try:
+            root, root_diag = _ensure_py_root(archive_path, py_root)
+        except Exception as exc:
+            root, root_diag = None, {"error": "%s: %s" % (type(exc).__name__, exc)}
+        if root:
+            os.environ["IMAGEQUANT_PY_ROOT"] = root
+            os.environ["IMAGEQUANT_ASSETS"] = os.path.join(root, "imagequant", "assets")
             try:
-                if _install_real_package_finder(py_root):
-                    loader = "real_files:" + os.path.abspath(str(py_root))
+                if _install_real_package_finder(root):
+                    loader = "real_files:" + root
                 else:
                     loader = "real_files_missing_init"
             except Exception as exc:
                 loader = "real_files_failed: %s: %s" % (type(exc).__name__, exc)
+        else:
+            loader = "pyroot_failed:" + str(root_diag.get("error", "unknown"))
         if archive_path:
             p = str(archive_path)
             if os.path.isfile(p):
@@ -156,7 +246,10 @@ def configure(archive_path=None, py_root=None):
                 # 显式注入真实文件路径：tools_server._find_archive 不再靠 __file__
                 # 去 listdir Chaquopy 的 AssetFinder 虚拟目录（那里会抛 FileNotFoundError）。
                 _ts.IMAGEQUANT_ARCHIVE = p
-        assets_ok = _ensure_assets(p) if (archive_path and os.path.isfile(str(archive_path))) else "no archive"
+        else:
+            p = ""
+        assets_ok = _ensure_assets(p, root) if root else {"ok": False,
+                                                          "error": "no pyroot"}
         with _LOCK:
             try:
                 _ts._load_fw()
@@ -165,7 +258,8 @@ def configure(archive_path=None, py_root=None):
                                "error": "%s: %s | loader=%s" % (
                                    type(exc).__name__, exc, loader or "none"),
                                "trace": traceback.format_exc()[-800:],
-                               "loader": loader})
+                               "loader": loader, "pyroot": root_diag,
+                               "assets": assets_ok})
         # 框架装载成功后挂上 OCR 本体，read / read_map 裁框识字才不是空喊
         ocr = install_ocr()
         # 装载诊断：Framework 的语义工具全部按「标注层 PNG 里的绿框/红框」建组件并按
@@ -188,6 +282,7 @@ def configure(archive_path=None, py_root=None):
         return _dumps({"ok": True, "archive": os.environ.get("IMAGEQUANT_ARCHIVE", ""),
                        "loaded": _ts._fw is not None, "error": _ts._fw_error,
                        "assets": assets_ok, "ocr": ocr, "loader": loader,
+                       "pyroot": root_diag,
                        "canvas": canvas, "semantic_components": semantic})
     except Exception as exc:
         return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})
