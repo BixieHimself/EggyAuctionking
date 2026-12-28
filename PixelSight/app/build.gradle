@@ -82,7 +82,7 @@ chaquopy {
             install 'opencv-python==4.5.1.48'
             install 'transitions==0.9.0'
         }
-        // 不再用 extractPackages：在 /data/user/<id>（应用分身/工作资料/多用户）下
+        // 不再用 extractPackages：在系统按 userId 映射的 /data/user/{userId}（应用分身/工作资料/多用户）下
         // Chaquopy 的 AssetFinder.__init__ 会去 open 并未落盘的 tools/…/importer.py，
         // 抛 FileNotFoundError 使 `import imagequant` 整体失败。
         // 改由 AiPython.ensurePyRoot() 把素材包解压成真实目录 + eggy_bridge 前置 finder 装载。

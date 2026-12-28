@@ -2,7 +2,9 @@
 """正式包内嵌 Python 识图引擎入口（Chaquopy 进程内调用，不经过本地端口）。
 
 Java 侧 AiPython 通过反射拿到本模块，调用：
-  configure(archive_path, py_root)  设置素材包路径并预热框架（py_root 为真实文件系统包目录）
+  configure(archive_path, py_root, files_dir, user_id)
+                                设置素材包路径并预热框架（路径一律由 Java Context 给，
+                                不假设任何 /data/user/<编号> 或 /data/data 前缀）
   call_tool(name, args_json)    执行识图类工具，返回 JSON 字符串
   push_frame_jpeg_b64(b64)     接收录屏服务送来的 base64 JPEG 帧，返回 JSON 字符串
   push_frame_jpeg(data)         兼容 bytes/base64 字符串的推帧入口
@@ -101,7 +103,7 @@ def install_ocr():
         return "%s: %s" % (type(exc).__name__, exc)
 
 
-def _ensure_py_root(archive_path, py_root=None):
+def _ensure_py_root(archive_path, py_root=None, files_dir=None):
     """保证存在一个真实文件系统目录，其下有 imagequant/ 全套 .py 与 assets/。
 
     Java 侧 ensurePyRoot() 在部分厂商/分身文件系统上会 rename/复制失败并返回 null，
@@ -109,10 +111,13 @@ def _ensure_py_root(archive_path, py_root=None):
     所有 `dirname(__file__)/assets/...` 读取全部失效（"资产缺失/模板不可用"）。
     archive_path 本身就是私有目录里的真实 zip，Python 侧完全能自己解压兜底，
     不再把这件事的唯一成败压在 Java 那一侧。
+    files_dir 由 Java 侧 Context.getFilesDir() 显式传入（官方口径：绝不硬编码
+    /data/data 或 /data/user/0，系统按当前 userId 自动映射）；只有它没给到时才
+    退回 dirname(archive_path) 这个次选推导。
     """
     import zipfile
     import shutil
-    diag = {"pyroot": "", "origin": "", "files": 0}
+    diag = {"pyroot": "", "origin": "", "files": 0, "base_source": ""}
 
     def usable(root):
         root = os.path.abspath(str(root))
@@ -136,7 +141,13 @@ def _ensure_py_root(archive_path, py_root=None):
         diag["error"] = "no archive to extract"
         return None, diag
 
-    base = os.path.dirname(os.path.abspath(str(archive_path)))
+    if files_dir and os.path.isdir(str(files_dir)):
+        base = os.path.abspath(str(files_dir))
+        diag["base_source"] = "context_files_dir"
+    else:
+        base = os.path.dirname(os.path.abspath(str(archive_path)))
+        diag["base_source"] = "archive_dirname_fallback"
+    diag["base"] = base
     root = os.path.join(base, "python_real_root")
     tmp = os.path.join(base, "python_real_root.tmp")
     try:
@@ -215,18 +226,27 @@ def _install_real_package_finder(py_root):
     return True
 
 
-def configure(archive_path=None, py_root=None):
-    """初始化素材包路径。archive_path 由 Java 侧从 APK assets 复制到私有目录；
-    py_root 是 Java 侧解压出来的真实 python 包根目录（其下应有 imagequant/__init__.py）。
+def configure(archive_path=None, py_root=None, files_dir=None, user_id=None):
+    """初始化素材包路径。所有路径都由 Java 侧 Context API 显式给出，不写死用户编号。
+
+    archive_path  Java 从 APK assets 复制到 getFilesDir() 的素材包绝对路径
+    py_root       Java 解压出来的真实 python 包根目录（其下应有 imagequant/__init__.py）
+    files_dir     Context.getFilesDir()，系统按当前 userId 自动映射的私有目录
+    user_id       当前运行用户 ID（仅作诊断展示，不参与任何路径拼接）
     """
     global _CONFIGURED
     try:
         loader = ""
         root_diag = {}
         try:
-            root, root_diag = _ensure_py_root(archive_path, py_root)
+            root, root_diag = _ensure_py_root(archive_path, py_root, files_dir)
         except Exception as exc:
             root, root_diag = None, {"error": "%s: %s" % (type(exc).__name__, exc)}
+        if files_dir:
+            os.environ["IMAGEQUANT_FILES_DIR"] = os.path.abspath(str(files_dir))
+        if user_id is not None:
+            os.environ["IMAGEQUANT_USER_ID"] = str(user_id)
+        root_diag["user_id"] = str(user_id) if user_id is not None else "n/a"
         if root:
             os.environ["IMAGEQUANT_PY_ROOT"] = root
             os.environ["IMAGEQUANT_ASSETS"] = os.path.join(root, "imagequant", "assets")
@@ -259,6 +279,8 @@ def configure(archive_path=None, py_root=None):
                                    type(exc).__name__, exc, loader or "none"),
                                "trace": traceback.format_exc()[-800:],
                                "loader": loader, "pyroot": root_diag,
+                               "files_dir": os.environ.get("IMAGEQUANT_FILES_DIR", ""),
+                               "user_id": str(user_id) if user_id is not None else "n/a",
                                "assets": assets_ok})
         # 框架装载成功后挂上 OCR 本体，read / read_map 裁框识字才不是空喊
         ocr = install_ocr()
@@ -283,6 +305,8 @@ def configure(archive_path=None, py_root=None):
                        "loaded": _ts._fw is not None, "error": _ts._fw_error,
                        "assets": assets_ok, "ocr": ocr, "loader": loader,
                        "pyroot": root_diag,
+                       "files_dir": os.environ.get("IMAGEQUANT_FILES_DIR", ""),
+                       "user_id": str(user_id) if user_id is not None else "n/a",
                        "canvas": canvas, "semantic_components": semantic})
     except Exception as exc:
         return _dumps({"ok": False, "error": "%s: %s" % (type(exc).__name__, exc)})

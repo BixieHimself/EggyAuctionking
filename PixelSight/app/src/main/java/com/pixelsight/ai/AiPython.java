@@ -41,6 +41,28 @@ public final class AiPython {
     /** 标注包画布尺寸（框架组件框/模板/动作坐标的坐标系）。由 configure 返回，0 表示未取到。 */
     private static int canvasW = 0, canvasH = 0;
 
+    /**
+     * 当前运行用户 ID，仅用于诊断展示，绝不参与任何路径拼接。
+     * 官方口径：路径一律走 Context.getFilesDir()，系统按 userId 自动映射
+     * /data/user/{userId}/<pkg>/files；硬编码 /data/data 或 /data/user/0 在
+     * 工作资料/应用分身/隐私空间下必然失效。
+     * minSdk 26 >= API 24，Context.getUserId() 可用；反射兜底避免厂商裁剪。
+     */
+    private static String currentUserId(Context ctx) {
+        try {
+            Object v = Context.class.getMethod("getUserId").invoke(ctx);
+            if (v instanceof Number) return String.valueOf(((Number) v).intValue());
+        } catch (Throwable ignored) {}
+        try {
+            Object am = ctx.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                Object v = am.getClass().getMethod("getCurrentUser").invoke(am);
+                if (v instanceof Number) return String.valueOf(((Number) v).intValue());
+            }
+        } catch (Throwable ignored) {}
+        return "unknown";
+    }
+
     /** 框架坐标系尺寸；动作落地时按屏幕物理像素同比换算回去。 */
     public static int[] canvasSize() { return new int[]{canvasW, canvasH}; }
 
@@ -66,7 +88,7 @@ public final class AiPython {
                 if (app == null) app = ctx;
                 File archive = ensureArchive(app);
                 if (archive == null) { lastError = "archive asset missing"; return; }
-                // extractPackages 在 /data/user/<id>（应用分身/隐私空间/多用户）下会让
+                // extractPackages 在系统映射的 /data/user/{userId}（应用分身/隐私空间/多用户）下会让
                 // Chaquopy 的 AssetFinder.__init__ 去 open() 一个并未落盘的 .py，导致
                 // `from imagequant import ...` 抛 FileNotFoundError、框架永远起不来。
                 // 这里把素材包完整解压到真实目录，由 eggy_bridge 前置 meta_path finder 装载。
@@ -98,10 +120,14 @@ public final class AiPython {
                 Object module = getModule.invoke(py, "eggy_bridge");
                 if (module == null) { lastError = "module eggy_bridge missing"; return; }
                 Method invoke = module.getClass().getMethod("callAttr", String.class, Object[].class);
-                String conf = (pyRoot == null)
-                        ? callMethod(module, invoke, "configure", new Object[]{archive.getAbsolutePath()})
-                        : callMethod(module, invoke, "configure",
-                                new Object[]{archive.getAbsolutePath(), pyRoot.getAbsolutePath()});
+                // 路径全部由 Context 给出，显式传 filesDir 与当前 userId（仅诊断）。
+                // 不再让 Python 侧靠 dirname(archive) 猜目录，也不假设任何用户编号。
+                String filesDir = app.getFilesDir().getAbsolutePath();
+                String userId = currentUserId(app);
+                String conf = callMethod(module, invoke, "configure", new Object[]{
+                        archive.getAbsolutePath(),
+                        pyRoot == null ? "" : pyRoot.getAbsolutePath(),
+                        filesDir, userId});
                 // configure 只是预热：返回 ok/loaded 才是真的可用。以前不看结果就标记 available，
                 // 导致框架没起来时每个工具都返回 ok=false，AI 反复重试 OCR/识图工具。
                 if (conf == null) { lastError = "python configure returned null"; return; }
@@ -110,6 +136,8 @@ public final class AiPython {
                     if (!o.optBoolean("ok", false) || !o.optBoolean("loaded", false)) {
                         lastError = "python configure failed: " + o.optString("error", conf)
                                 + " | pyroot=" + (pyRoot == null ? "null" : pyRoot.getAbsolutePath())
+                                + " | filesDir=" + filesDir
+                                + " | userId=" + userId
                                 + " | loader=" + o.optString("loader", "n/a");
                         Log.w(TAG, lastError);
                         return;   // 保留下次重检自动重试
@@ -222,6 +250,7 @@ public final class AiPython {
      *
      * Chaquopy 的 extractPackages 在 /data/user/11 这类分身/多用户路径下，AssetFinder
      * 会报 FileNotFoundError: .../AssetFinder/tools/java/android/importer.py line 475，
+     * 路径前缀是系统按 userId 映射的 /data/user/{userId}，绝不写死任何编号。
      * 使 `import imagequant` 整体失败；framework configure 随后返回
      * "imagequant 尚未就绪"，AI 只能反复截屏与读控件树。用内容指纹判重，覆盖安装
      * 后素材包更新会自动重解压。
