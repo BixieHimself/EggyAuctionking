@@ -4547,6 +4547,42 @@ public class ClickGuiView extends View {
     private static final String SHOT_PROMPT = "当前屏快照（附图），据图判断要点哪里，再用 touch 执行。";
     /** 写回 toolResult 时替换 base64 的短标记。 */
     private static final String IMG_PLACEHOLDER = "<image attached>";
+    /**
+     * NVIDIA NIM 免费端点（integrate.api.nvidia.com）对 base64 图片有硬阈值：
+     * 官方 API 参考写明「图片超过 180KB / 200KB 必须改用 NVCF asset 上传」，
+     * payload 超限的带图请求会被网关静默挂起（不发首包）或 400，
+     * 表现正是「screenshot 已返回、随后一直思考到超时」。
+     * 2400x1176 整屏 JPEG(q80) 实测约 250KB，稳稳越线；q60 约 165KB 可过。
+     * 保守取 170KB，留足余量。
+     */
+    private static final int VISION_MAX_IMAGE_BYTES = 170 * 1024;
+
+    /**
+     * 把截图压到 VISION_MAX_IMAGE_BYTES 以内再发给模型。
+     * 只降 JPEG 质量、绝不改宽高 —— 图上坐标必须继续等于屏幕物理像素，
+     * 否则 AI 据图给出的 touch 坐标会整体偏。返回 NO_WRAP 的 base64。
+     */
+    private static String fitVisionJpeg(String b64) {
+        try {
+            byte[] raw = android.util.Base64.decode(b64, android.util.Base64.NO_WRAP);
+            if (raw.length <= VISION_MAX_IMAGE_BYTES) return b64;
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length);
+            if (bmp == null) return b64;
+            byte[] best = null;
+            for (int q : new int[]{70, 60, 50, 40, 30, 20}) {
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, bos);
+                byte[] out = bos.toByteArray();
+                if (best == null || out.length < best.length) best = out;
+                if (out.length <= VISION_MAX_IMAGE_BYTES) break;
+            }
+            bmp.recycle();
+            return best == null ? b64
+                    : android.util.Base64.encodeToString(best, android.util.Base64.NO_WRAP);
+        } catch (Throwable ignored) {
+            return b64;
+        }
+    }
 
     /**
      * 截图结果里的图片载体：预览桥把工具结果包在 "result" 里，正式包 AiNativeTools
@@ -4608,6 +4644,9 @@ public class ClickGuiView extends View {
             return;
         }
         if (b64 == null) return;
+        // 先看图网关的体积阈值：整屏原帧超限就降质到阈值内，宽高不变。
+        // toolResult 里的 image_bytes 仍记原始截图大小（UI 展示），实际发出的以此为准。
+        b64 = fitVisionJpeg(b64);
         try {
             JSONArray media = new JSONArray();
             media.put(new JSONObject().put("type", "text").put("text", SHOT_PROMPT));

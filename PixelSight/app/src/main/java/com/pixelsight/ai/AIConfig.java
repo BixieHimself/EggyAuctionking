@@ -542,9 +542,15 @@ public class AIConfig {
                     msgs.put(mo);
                 }
                 payload.put("messages", msgs);
-                // tools 只带清单，不带 tool_choice：OpenAI 默认就是 auto，
-                // NVIDIA NIM 官方示例同样不带；某些 NIM 模型对未知顶层参数会 400/挂起。
-                if (tools != null && tools.length() > 0) payload.put("tools", tools);
+                // NVIDIA NIM VLM 的 Function Calling 文档明确：tools 与 tool_choice
+                // 必须成对出现（"tools ... Requires that tool_choice is also set"）。
+                // 上一版自作主张去掉 tool_choice，反而违反该约束。恢复 auto。
+                if (tools != null && tools.length() > 0) {
+                    payload.put("tools", tools);
+                    payload.put("tool_choice", "auto");
+                    // 同篇文档：max_tokens 过小会让 tool call 写不完直接 400。
+                    payload.put("max_tokens", 2048);
+                }
 
                 // 两级：标准流式；首包挂起时降级为非流式整包重试一次。
                 // NVIDIA NIM 免费端点已知「接受连接但不发首包 / 中途 stall 且不关连接」
@@ -557,7 +563,10 @@ public class AIConfig {
                         conn = (HttpURLConnection) new URL(urlStr).openConnection();
                         conn.setRequestMethod("POST");
                         conn.setConnectTimeout(15000);
-                        conn.setReadTimeout(120000);
+                        // NIM 免费端点已知「接受连接但不发首包」。流式把 readLine 间隙
+                        // 压到 30s，30s 内无任何 data: 就尽快降级，不再让用户干等 120s；
+                        // 非流式整包允许视觉推理慢一些，给 90s。
+                        conn.setReadTimeout(streamMode ? 30000 : 90000);
                         conn.setDoOutput(true);
                         conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
                         // 官方流式交互要求纯 text/event-stream；非流式重试改回 application/json。
@@ -674,7 +683,7 @@ public class AIConfig {
                             continue;
                         }
                         new Handler(Looper.getMainLooper()).post(() -> callback.onError(
-                                "网关长时间未返回内容（流式读取超时，已尝试非流式重试）；请查看网关状态"));
+                                "网关 30 秒未吐首包（流式挂起，已尝试非流式重试）；请查看网关状态与图片大小"));
                         return;
                     }
                 }
