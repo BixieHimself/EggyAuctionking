@@ -513,6 +513,8 @@ public class AIConfig {
         }
         new Thread(() -> {
             HttpURLConnection conn = null;
+            // 只有「一个 data: 增量都没收到」才允许降级重试，避免已有正文上屏后重复推流。
+            final boolean[] gotAnyDelta = {false};
             try {
                 acquireRequestSlot();
                 JSONObject payload = new JSONObject();
@@ -540,124 +542,144 @@ public class AIConfig {
                     msgs.put(mo);
                 }
                 payload.put("messages", msgs);
-                // 请求服务端原始流式输出：正文增量按到达节奏直接上屏，不再由客户端逐字重排；
-                // 若网关忽略 stream 返回普通 JSON，下面的非流式分支同样正常收尾。
-                payload.put("stream", true);
-                if (tools != null && tools.length() > 0) {
-                    payload.put("tools", tools);
-                    payload.put("tool_choice", "auto");
-                }
-                byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+                // tools 只带清单，不带 tool_choice：OpenAI 默认就是 auto，
+                // NVIDIA NIM 官方示例同样不带；某些 NIM 模型对未知顶层参数会 400/挂起。
+                if (tools != null && tools.length() > 0) payload.put("tools", tools);
 
-                conn = (HttpURLConnection) new URL(urlStr).openConnection();
-                conn.setRequestMethod("POST");
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(120000);
-                conn.setDoOutput(true);
-                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                conn.setRequestProperty("Accept", "text/event-stream, application/json");
-                conn.setRequestProperty("User-Agent", "EggyAuctionking");
-                if (!key.isEmpty()) conn.setRequestProperty("Authorization", "Bearer " + key);
-                try (OutputStream os = conn.getOutputStream()) { os.write(bytes); }
-                int code = conn.getResponseCode();
-                InputStream stream = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
-                String ctype = conn.getContentType();
-                boolean sse = ctype != null && ctype.toLowerCase(java.util.Locale.ROOT).contains("event-stream");
-                JSONObject root = null;
-                if (code < 200 || code >= 300) {
-                    final String err = extractError(readStream(stream, sse), code);
-                    new Handler(Looper.getMainLooper()).post(() -> callback.onError(err));
-                    return;
-                }
-                if (sse) {
-                    SseState state = new SseState();
-                    StringBuilder raw = new StringBuilder();
-                    try (BufferedReader br = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-                        String line;
-                        while ((line = br.readLine()) != null) {
-                            raw.append(line).append('\n');
-                            String trimmed = line.trim();
-                            if (!trimmed.startsWith("data:")) continue;
-                            String d = trimmed.substring(5).trim();
-                            if (d.isEmpty()) continue;
-                            if ("[DONE]".equals(d)) break;
-                            JSONObject o;
-                            try { o = new JSONObject(d); } catch (Exception ignored) { continue; }
-                            JSONArray ch = o.optJSONArray("choices");
-                            if (ch == null || ch.length() == 0) continue;
-                            JSONObject c = ch.optJSONObject(0);
-                            if (c == null) continue;
-                            if (state.mergeChoice(c)) {
-                                final String deltaContent = state.content.toString();
-                                final String deltaReasoning = state.reasoning.toString();
-                                new Handler(Looper.getMainLooper()).post(
-                                        () -> callback.onDelta(deltaContent, deltaReasoning));
+                // 两级：标准流式；首包挂起时降级为非流式整包重试一次。
+                // NVIDIA NIM 免费端点已知「接受连接但不发首包 / 中途 stall 且不关连接」
+                // （开发者论坛 Streaming Hangs），单一 readTimeout 只会把锅甩给模型。
+                for (int attempt = 0; attempt < 2; attempt++) {
+                    final boolean streamMode = attempt == 0;
+                    payload.put("stream", streamMode);
+                    final byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+                    try {
+                        conn = (HttpURLConnection) new URL(urlStr).openConnection();
+                        conn.setRequestMethod("POST");
+                        conn.setConnectTimeout(15000);
+                        conn.setReadTimeout(120000);
+                        conn.setDoOutput(true);
+                        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                        // 官方流式交互要求纯 text/event-stream；非流式重试改回 application/json。
+                        conn.setRequestProperty("Accept", streamMode ? "text/event-stream" : "application/json");
+                        conn.setRequestProperty("User-Agent", "EggyAuctionking");
+                        if (!key.isEmpty()) conn.setRequestProperty("Authorization", "Bearer " + key);
+                        try (OutputStream os = conn.getOutputStream()) { os.write(bytes); }
+                        int code = conn.getResponseCode();
+                        InputStream stream = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
+                        String ctype = conn.getContentType();
+                        boolean sse = ctype != null && ctype.toLowerCase(java.util.Locale.ROOT).contains("event-stream");
+                        JSONObject root = null;
+                        if (code < 200 || code >= 300) {
+                            final String err = extractError(readStream(stream, sse), code);
+                            if (streamMode) {   // 4xx 也可能来自网关对 stream 参数的不兼容，降级再试一次
+                                conn.disconnect(); conn = null;
+                                continue;
                             }
+                            new Handler(Looper.getMainLooper()).post(() -> callback.onError(err));
+                            return;
                         }
-                    }
-                    root = state.toRoot();
-                    // 有些兼容网关把 Content-Type 标成 event-stream，实际回一个完整的
-                    // /chat/completions JSON（没有 data: 前缀）。上面整段会被逐行跳过，
-                    // state 全空 → 报"接口未返回内容"，AI 连一次工具都调不出来。
-                    // 此时把原始正文按普通 JSON 再解析一次，两种口径都吃得住。
-                    JSONObject first = root.optJSONArray("choices") == null ? null
-                            : root.optJSONArray("choices").optJSONObject(0);
-                    JSONObject msg = first == null ? null : first.optJSONObject("message");
-                    if ((msg == null || (msg.optString("content", "").isEmpty()
-                            && msg.optJSONArray("tool_calls") == null)) && raw.length() > 0) {
-                        try {
-                            JSONObject full = new JSONObject(raw.toString().trim());
-                            if (full.optJSONArray("choices") != null) root = full;
-                        } catch (Throwable ignored) {}
-                    }
-                } else {
-                    String body = readStream(stream, false);
-                    root = body.trim().startsWith("data:") ? parseSse(body) : new JSONObject(body);
-                }
-                String reply = "";
-                String reasoning = "";
-                JSONArray toolCalls = new JSONArray();
-                JSONArray choices = root.optJSONArray("choices");
-                if (choices != null && choices.length() > 0) {
-                    JSONObject first = choices.optJSONObject(0);
-                    if (first != null) {
-                        JSONObject msg = first.optJSONObject("message");
-                        if (msg != null) {
-                            reasoning = msg.optString("reasoning_content", "");
-                            if (reasoning == null || reasoning.trim().isEmpty()) reasoning = msg.optString("reasoning", "");
-                            if (reasoning == null) reasoning = "";
-                            Object content = msg.opt("content");
-                            if (content instanceof String) reply = (String) content;
-                            else if (content instanceof JSONArray) {
-                                JSONArray parts = (JSONArray) content;
-                                StringBuilder sb = new StringBuilder();
-                                for (int i = 0; i < parts.length(); i++) {
-                                    JSONObject part = parts.optJSONObject(i);
-                                    if (part != null) sb.append(part.optString("text", ""));
+                        if (sse) {
+                            SseState state = new SseState();
+                            StringBuilder raw = new StringBuilder();
+                            try (BufferedReader br = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                                String line;
+                                while ((line = br.readLine()) != null) {
+                                    raw.append(line).append('\n');
+                                    String trimmed = line.trim();
+                                    if (!trimmed.startsWith("data:")) continue;
+                                    String d = trimmed.substring(5).trim();
+                                    if (d.isEmpty()) continue;
+                                    if ("[DONE]".equals(d)) break;
+                                    JSONObject o;
+                                    try { o = new JSONObject(d); } catch (Exception ignored) { continue; }
+                                    JSONArray ch = o.optJSONArray("choices");
+                                    if (ch == null || ch.length() == 0) continue;
+                                    JSONObject c = ch.optJSONObject(0);
+                                    if (c == null) continue;
+                                    if (state.mergeChoice(c)) {
+                                        gotAnyDelta[0] = true;
+                                        final String deltaContent = state.content.toString();
+                                        final String deltaReasoning = state.reasoning.toString();
+                                        new Handler(Looper.getMainLooper()).post(
+                                                () -> callback.onDelta(deltaContent, deltaReasoning));
+                                    }
                                 }
-                                reply = sb.toString();
                             }
-                            JSONArray tc = msg.optJSONArray("tool_calls");
-                            if (tc != null) toolCalls = tc;
+                            root = state.toRoot();
+                            // 有些兼容网关把 Content-Type 标成 event-stream，实际回一个完整的
+                            // /chat/completions JSON（没有 data: 前缀），上面整段会被逐行跳过。
+                            JSONObject first = root.optJSONArray("choices") == null ? null
+                                    : root.optJSONArray("choices").optJSONObject(0);
+                            JSONObject msg = first == null ? null : first.optJSONObject("message");
+                            if ((msg == null || (msg.optString("content", "").isEmpty()
+                                    && msg.optJSONArray("tool_calls") == null)) && raw.length() > 0) {
+                                try {
+                                    JSONObject full = new JSONObject(raw.toString().trim());
+                                    if (full.optJSONArray("choices") != null) root = full;
+                                } catch (Throwable ignored) {}
+                            }
+                        } else {
+                            String body = readStream(stream, false);
+                            root = body.trim().startsWith("data:") ? parseSse(body) : new JSONObject(body);
                         }
-                        if (reply.isEmpty() && toolCalls.length() == 0) reply = first.optString("text", "");
+                        String reply = "";
+                        String reasoning = "";
+                        JSONArray toolCalls = new JSONArray();
+                        JSONArray choices = root.optJSONArray("choices");
+                        if (choices != null && choices.length() > 0) {
+                            JSONObject first = choices.optJSONObject(0);
+                            if (first != null) {
+                                JSONObject msg = first.optJSONObject("message");
+                                if (msg != null) {
+                                    reasoning = msg.optString("reasoning_content", "");
+                                    if (reasoning == null || reasoning.trim().isEmpty()) reasoning = msg.optString("reasoning", "");
+                                    if (reasoning == null) reasoning = "";
+                                    Object content = msg.opt("content");
+                                    if (content instanceof String) reply = (String) content;
+                                    else if (content instanceof JSONArray) {
+                                        JSONArray parts = (JSONArray) content;
+                                        StringBuilder sb = new StringBuilder();
+                                        for (int i = 0; i < parts.length(); i++) {
+                                            JSONObject part = parts.optJSONObject(i);
+                                            if (part != null) sb.append(part.optString("text", ""));
+                                        }
+                                        reply = sb.toString();
+                                    }
+                                    JSONArray tc = msg.optJSONArray("tool_calls");
+                                    if (tc != null) toolCalls = tc;
+                                }
+                                if (reply.isEmpty() && toolCalls.length() == 0) reply = first.optString("text", "");
+                            }
+                        }
+                        if (toolCalls.length() == 0 && (reply == null || reply.isEmpty())) {
+                            JSONObject errObj = root.optJSONObject("error");
+                            String errMsg = errObj != null ? errObj.optString("message", "接口未返回内容") : "接口未返回内容";
+                            if (streamMode) {   // 流式回了空壳：降级非流式再试一次
+                                conn.disconnect(); conn = null;
+                                continue;
+                            }
+                            new Handler(Looper.getMainLooper()).post(() -> callback.onError(errMsg));
+                            return;
+                        }
+                        final String finalReply = reply == null ? "" : reply;
+                        final JSONArray finalTools = toolCalls;
+                        final String finalReasoning = reasoning == null ? "" : reasoning;
+                        new Handler(Looper.getMainLooper()).post(() -> callback.onAssistant(finalReply, finalTools, finalReasoning));
+                        return;
+                    } catch (java.net.SocketTimeoutException e) {
+                        if (streamMode && !gotAnyDelta[0]) {
+                            // 首包挂起：不是模型不支持看图，是网关没吐数据。降级非流式重试。
+                            if (conn != null) { conn.disconnect(); conn = null; }
+                            continue;
+                        }
+                        new Handler(Looper.getMainLooper()).post(() -> callback.onError(
+                                "网关长时间未返回内容（流式读取超时，已尝试非流式重试）；请查看网关状态"));
+                        return;
                     }
                 }
-                if (toolCalls.length() == 0 && (reply == null || reply.isEmpty())) {
-                    JSONObject errObj = root.optJSONObject("error");
-                    String errMsg = errObj != null ? errObj.optString("message", "接口未返回内容") : "接口未返回内容";
-                    new Handler(Looper.getMainLooper()).post(() -> callback.onError(errMsg));
-                    return;
-                }
-                final String finalReply = reply == null ? "" : reply;
-                final JSONArray finalTools = toolCalls;
-                final String finalReasoning = reasoning == null ? "" : reasoning;
-                new Handler(Looper.getMainLooper()).post(() -> callback.onAssistant(finalReply, finalTools, finalReasoning));
-            } catch (java.net.SocketTimeoutException e) {
-                // 流式工具请求长时间没有任何 data: 增量时，给出可诊断的结束原因，
-                // 而不是只显示底层 "Read timed out" 让人误以为应用死了。
                 new Handler(Looper.getMainLooper()).post(() -> callback.onError(
-                        "模型长时间未返回内容（流式读取超时）；检查模型是否支持看图与网关连接"));
+                        "网关未返回内容（标准流式与非流式重试均无结果）；请查看网关状态"));
             } catch (Throwable e) {
                 final String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                 new Handler(Looper.getMainLooper()).post(() -> callback.onError(msg));
@@ -666,4 +688,5 @@ public class AIConfig {
             }
         }, "EggyAuctionking-AI-Chat").start();
     }
+
 }

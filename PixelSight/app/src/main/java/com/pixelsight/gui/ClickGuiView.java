@@ -4611,12 +4611,12 @@ public class ClickGuiView extends View {
         try {
             JSONArray media = new JSONArray();
             media.put(new JSONObject().put("type", "text").put("text", SHOT_PROMPT));
+            // NVIDIA NIM / OpenAI 兼容官方示例的 image_url 只有 url 一个字段；
+            // 之前自作主张补的 detail:"high" 是 OpenAI 专有扩展，NIM 的 schema
+            // 不认，带图请求会被 400 或静默挂起，表现为「发完截图一直思考到超时」。
             media.put(new JSONObject().put("type", "image_url")
                     .put("image_url", new JSONObject()
-                            .put("url", "data:" + mime + ";base64," + b64)
-                            // Chat Completions 的 image_url.detail 只认 auto/low/high；
-                            // 整屏截图要据图判像素坐标、读小字，显式 high 免得 auto 被缩。
-                            .put("detail", "high")));
+                            .put("url", "data:" + mime + ";base64," + b64)));
             AIChatStore.Msg img = new AIChatStore.Msg("user", SHOT_PROMPT);
             img.injected = true;   // 系统自动注入的截图上下文，不是用户发言，渲染层跳过
             img.transientMedia = media;
