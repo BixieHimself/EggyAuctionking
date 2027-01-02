@@ -12,6 +12,8 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.view.View;
 
+import com.pixelsight.gui.theme.Effects;
+
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -30,6 +32,7 @@ public class NewImagePanelView extends View {
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint edgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF panelRect = new RectF();
     private final RectF dst = new RectF();
     private final Path clipPath = new Path();
@@ -275,6 +278,11 @@ public class NewImagePanelView extends View {
         }
         canvas.restore();
 
+        // 液态玻璃分支额外走一遍项目现有的边缘处理（ClickGuiView.drawGlassHighlight 同款公式）：
+        // 1.5px 描边 + RimLight 四边定向线；不加整面 sheen，透明度保持原样。
+        // 只裁到右侧 2/3，左 1/3 原图不出现玻璃亮边。这里不加任何模糊层、不改 tint。
+        if (liquid != null) drawLiquidEdge(canvas, splitX, panelRect, cornerRadius, light);
+
         // 整块面板外沿的 1px 玻璃边
         bgPaint.setStyle(Paint.Style.STROKE);
         bgPaint.setStrokeWidth(hairline);
@@ -284,5 +292,48 @@ public class NewImagePanelView extends View {
         canvas.drawRoundRect(borderRect, cornerRadius, cornerRadius, bgPaint);
         bgPaint.setStyle(Paint.Style.FILL);
         bgPaint.setAlpha(255);
+    }
+
+    /**
+     * 边缘处理照项目现有 {@code ClickGuiView.drawGlassHighlight} 的公式，不另写一套几何：
+     * effects/FrostPolicy.kt 的 frostTint + effects/RimLight.kt 的四边定向亮线
+     * （FALLOFF 1.6 / FLOOR .35，光向 (0.7071,-0.7071)）。
+     * 与 Glasmio AGSL 内的原生 key/fill 高光叠加，让玻璃轮廓真正显形。
+     */
+    private void drawLiquidEdge(Canvas canvas, float splitX, RectF rect, float radius, boolean light) {
+        Effects.FrostConditions cond = new Effects.FrostConditions(false, false, false, true, true);
+        Effects.FrostSpec frost = Effects.FrostPolicy.spec(
+                Effects.FrostRole.Composer, Effects.FrostStrength.Balanced, !light, cond);
+        float frostTint = frost == null ? 1f : Math.max(0f, Math.min(1f, frost.tintAlpha));
+        canvas.save();
+        canvas.clipRect(splitX, rect.top, rect.right, rect.bottom);
+
+        int hiAlpha = Math.min(255, (int) ((light ? 0x60 : 0x25) * frostTint));
+        edgePaint.setShader(null);
+        edgePaint.setStyle(Paint.Style.STROKE);
+        edgePaint.setStrokeWidth(1.5f);
+        edgePaint.setColor(Color.argb(hiAlpha, 255, 255, 255));
+        canvas.drawRoundRect(rect.left + 1, rect.top + 1, rect.right - 1, rect.bottom - 1,
+                radius, radius, edgePaint);
+
+        // RimLight: 四边按外法线与对角光的余弦取定向亮线
+        float w = rect.width() - 2f, h = rect.height() - 2f;
+        float[][] edges = {{rect.left + 1, rect.top + 1, rect.right - 1, rect.top + 1},
+                           {rect.right - 1, rect.top + 1, rect.right - 1, rect.bottom - 1},
+                           {rect.right - 1, rect.bottom - 1, rect.left + 1, rect.bottom - 1},
+                           {rect.left + 1, rect.bottom - 1, rect.left + 1, rect.top + 1}};
+        float lx = 0.7071f, ly = -0.7071f;
+        edgePaint.setStyle(Paint.Style.STROKE);
+        edgePaint.setStrokeWidth(1.5f);
+        for (float[] e : edges) {
+            float nx = e[1] == e[3] ? 0f : (e[2] > e[0] ? 0f : 1f) * (e[3] > e[1] ? 1f : -1f);
+            float ny = e[0] == e[2] ? (e[3] > e[1] ? 1f : -1f) : 0f;
+            if (e[1] == e[3]) nx = 0f;
+            float lit = Effects.RimLight.lit(nx * lx + ny * ly);
+            int a = Math.min(255, (int) (255f * (light ? .30f : .72f) * lit * frostTint));
+            edgePaint.setColor(Color.argb(a, 255, 255, 255));
+            canvas.drawLine(e[0], e[1], e[2], e[3], edgePaint);
+        }
+        canvas.restore();
     }
 }

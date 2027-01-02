@@ -48,6 +48,11 @@ public final class LiquidGlass {
             "uniform float blurRadius;\n" +
             "uniform float tint;\n" +
             "uniform float dark;\n" +
+            "uniform float highlightHeight;\n" +
+            "uniform float highlightAngle;\n" +
+            "uniform float highlightCurvature;\n" +
+            "uniform float highlightGain;\n" +
+            "uniform float highlightAlpha;\n" +
             "\n" +
             "float2 safeNormal(float2 v) { return v / max(length(v), 0.000001); }\n" +
             "\n" +
@@ -121,6 +126,83 @@ public final class LiquidGlass {
             "    return half3(result.r, result.g, result.b);\n" +
             "}\n" +
             "\n" +
+            "// NativeGlassEdges.kt: AIR glass_background_all_lpf / key-fill / Gaussian ring\n" +
+            "float nativeGaussianTail(float value) {\n" +
+            "    float x = clamp(value, -2.0, 2.0);\n" +
+            "    float q = x * x;\n" +
+            "    return (((0.00295448 * q - 0.03445430) * q + 0.168213) * q - 0.560546) * x + 0.5;\n" +
+            "}\n" +
+            "float nativeHighlightStrip(float depth, float h, float curvature, float aa) {\n" +
+            "    float u = clamp(depth / max(h, 0.000001), 0.0, 1.0);\n" +
+            "    float profile = mix(u < 1.0 ? 1.0 : 0.0, 1.0 - u, curvature);\n" +
+            "    return profile * clamp(depth / aa + 0.5, 0.0, 1.0)\n" +
+            "        * clamp((h - depth) / aa + 0.5, 0.0, 1.0);\n" +
+            "}\n" +
+            "float nativeHighlightAngular(float alignment, float threshold) {\n" +
+            "    return clamp((alignment - threshold) / max(1.0 - threshold, 0.000001), 0.0, 1.0);\n" +
+            "}\n" +
+            "float nativeHighlightBias(float coverage, float bias) {\n" +
+            "    return coverage / max(1.0 + bias * (1.0 - coverage), 0.000001);\n" +
+            "}\n" +
+            "float nativeGlassShapeCoverage(float sd, float2 n, float shapeAlpha) {\n" +
+            "    float aa = max(abs(n.x) + abs(n.y), 0.0001);\n" +
+            "    return clamp(0.5 - sd / aa, 0.0, 1.0) * shapeAlpha;\n" +
+            "}\n" +
+            "// HighlightStyle.kt: QuartzCore AIR sdf_diffuse_kf_highlight\n" +
+            "float nativeCasdfHighlightCoverage(float sd, float2 gradient, float h,\n" +
+            "        float angle, float curvature) {\n" +
+            "    float depth = -sd;\n" +
+            "    if (depth < -5.0) return 0.0;\n" +
+            "    float2 n = normalize(gradient);\n" +
+            "    float aa = max(abs(n.x) + abs(n.y), 0.0001);\n" +
+            "    float alignment = dot(n, float2(sin(angle), -cos(angle)));\n" +
+            "    float direct = nativeHighlightStrip(depth, h, curvature, aa);\n" +
+            "    float diffuse = nativeHighlightStrip(depth, h * 8.0, 1.0, aa);\n" +
+            "    float spread = cos(1.3962634015954636);\n" +
+            "    float diffuseSpread = cos(1.3962634015954636 * 0.65);\n" +
+            "    float key = direct * nativeHighlightAngular(alignment, spread);\n" +
+            "    float fill = direct * nativeHighlightAngular(-alignment, spread);\n" +
+            "    float diffuseKey = diffuse * nativeHighlightAngular(alignment, diffuseSpread);\n" +
+            "    float diffuseFill = diffuse * nativeHighlightAngular(-alignment, diffuseSpread);\n" +
+            "    return key + fill + nativeHighlightBias(diffuseKey, 11.333333333333334)\n" +
+            "        + nativeHighlightBias(diffuseFill, 11.333333333333334);\n" +
+            "}\n" +
+            "// NativeGlassEdges.kt: 1px 级定向描边（左右竖边靠它显形）\n" +
+            "float nativeGlassStrokeKeyFill(float sd, float2 n, float density,\n" +
+            "        float shapeAlpha, float threshold) {\n" +
+            "    float aa = max(abs(n.x) + abs(n.y), 0.0001);\n" +
+            "    float coverage = nativeGlassShapeCoverage(sd, n, shapeAlpha);\n" +
+            "    float h = 0.5333333333333333 * density;\n" +
+            "    float strip = (1.0 - coverage) * clamp((h - sd) / aa + 0.5, 0.0, 1.0) * shapeAlpha;\n" +
+            "    float key = strip * nativeHighlightAngular(n.x, threshold);\n" +
+            "    float fill = strip * nativeHighlightAngular(-n.x, threshold);\n" +
+            "    return nativeHighlightBias(key, 0.5) + nativeHighlightBias(fill, 0.5);\n" +
+            "}\n" +
+            "// NativeGlassEdges.kt: nativeGlassBackgroundEdgeMasks（含 8dp 偏移的 Gaussian ring）\n" +
+            "float2 nativeGlassBackgroundEdgeMasks(float2 p, float density,\n" +
+            "        float edgeDark, float clear) {\n" +
+            "    float3 field = glassField(p);\n" +
+            "    float d = field.x;\n" +
+            "    float2 n = field.yz;\n" +
+            "    float aa = max(abs(n.x) + abs(n.y), 0.0001);\n" +
+            "    float depth = -(d - 0.5333333333333333 * density);\n" +
+            "    float profile = nativeHighlightStrip(depth, 0.5333333333333333 * density, 0.75, aa);\n" +
+            "    float threshold = mix(cos(mix(1.8500490071139892, 1.3089969389957472,\n" +
+            "        clamp(edgeDark, 0.0, 1.0))), cos(1.3089969389957472), clear);\n" +
+            "    float key = profile * nativeHighlightAngular(n.x, threshold);\n" +
+            "    float fill = profile * nativeHighlightAngular(-n.x, threshold);\n" +
+            "    float highlight = nativeHighlightBias(key, 0.5) + nativeHighlightBias(fill, 0.5);\n" +
+            "    float ring = 0.0;\n" +
+            "    if (clear < 1.0) {\n" +
+            "        float shifted = glassField(p - float2(0.0, 8.0 * density)).x;\n" +
+            "        float a = shifted / (5.0 * density) * 0.7071067811865476;\n" +
+            "        float b = (shifted + 4.0 * density) / (5.0 * density) * 0.7071067811865476;\n" +
+            "        ring = clamp(nativeGaussianTail(a) - nativeGaussianTail(b), 0.0, 1.0)\n" +
+            "            * 0.06 * (1.0 - clear);\n" +
+            "    }\n" +
+            "    return float2(highlight, ring);\n" +
+            "}\n" +
+            "\n" +
             "half4 main(float2 coordinate) {\n" +
             "    float2 p = coordinate - origin;\n" +
             "    float3 field = glassField(p);\n" +
@@ -145,17 +227,24 @@ public final class LiquidGlass {
             "    // ④ 材质 tint：浅色乳白偏冷 / 深色烟灰\n" +
             "    float3 tintColor = dark > 0.5 ? float3(0.10, 0.105, 0.115) : float3(0.97, 0.98, 1.0);\n" +
             "    rgb = mix(rgb, tintColor, tint);\n" +
-            "    // ⑤ NavigationInnerShadows：靠边内侧暗化，玻璃有厚度而不是贴纸\n" +
-            "    float inner = 1.0 - smoothstep(0.0, 6.0 * edgeDensity, -sd);\n" +
-            "    rgb *= 1.0 - inner * (dark > 0.5 ? 0.22 : 0.10);\n" +
-            "    // ⑥ NativeGlassEdges：key/fill 定向边缘高光，随法线变化\n" +
+            "    // ⑥ 原生 key/fill 高光（HighlightStyle.Default: 1dp / angle 0 / falloff 1）\n" +
             "    float density = max(edgeDensity, 0.0001);\n" +
-            "    float strip = 0.5333333333333333 * density;\n" +
-            "    float edge = 1.0 - smoothstep(0.0, strip * 3.0, -sd);\n" +
-            "    float key = max(dot(n, normalize(float2(-0.6, -0.8))), 0.0);\n" +
-            "    float fill = max(dot(n, normalize(float2(0.6, 0.8))), 0.0);\n" +
-            "    float rim = edge * (0.62 * key + 0.30 * fill) * (dark > 0.5 ? 0.65 : 1.0);\n" +
-            "    rgb += float3(rim, rim, rim);\n" +
+            "    float hMask = nativeCasdfHighlightCoverage(sd, n, highlightHeight,\n" +
+            "        highlightAngle, highlightCurvature) * highlightGain * highlightAlpha;\n" +
+            "    rgb = mix(rgb, float3(1.0, 1.0, 1.0), clamp(hMask, 0.0, 1.0));\n" +
+            "    // ⑦ 最外沿 1px 定向描边：左右竖边靠它显形\n" +
+            "    float strokeThreshold = cos(mix(1.8500490071139892,\n" +
+            "        1.3089969389957472, dark));\n" +
+            "    float stroke = nativeGlassStrokeKeyFill(sd, n, density, 1.0, strokeThreshold);\n" +
+            "    rgb = mix(rgb, float3(1.0, 1.0, 1.0),\n" +
+            "        clamp(stroke * (dark > 0.5 ? 0.65 : 1.0), 0.0, 1.0));\n" +
+            "    // ⑧ nativeApplyGlassBackgroundEdges：Gaussian ring + 定向背景完成（兼内沿暗化）\n" +
+            "    float2 masks = nativeGlassBackgroundEdgeMasks(p, density, dark, 0.0);\n" +
+            "    float ring = masks.y, bgHighlight = masks.x;\n" +
+            "    float3 result = rgb * (1.0 - ring);\n" +
+            "    result *= float3(1.0, 1.0, 1.0) + (-0.3 * bgHighlight)\n" +
+            "        * (float3(3.0, 3.0, 3.0) - 2.0 * result);\n" +
+            "    rgb = result;\n" +
             "    return half4(clamp(half3(rgb), half3(0.0), half3(1.0)), 1.0);\n" +
             "}\n";
 
@@ -190,6 +279,13 @@ public final class LiquidGlass {
             shader.setFloatUniform("blurRadius", 4.5f * density);
             shader.setFloatUniform("tint", light ? 0.16f : 0.22f);
             shader.setFloatUniform("dark", light ? 0f : 1f);
+            // Highlight(width = 2.dp) 把原生 key/fill 的 direct 带与 8×diffuse 带整体加宽；
+            // angle 0 / falloff 1 / colorGain 1.0589 / alpha 1 均为 HighlightStyle.Default 默认值。
+            shader.setFloatUniform("highlightHeight", 2f * density);
+            shader.setFloatUniform("highlightAngle", 0f);
+            shader.setFloatUniform("highlightCurvature", 0.75f);
+            shader.setFloatUniform("highlightGain", 1.0589f);
+            shader.setFloatUniform("highlightAlpha", 1f);
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
             p.setShader(shader);
             return p;
