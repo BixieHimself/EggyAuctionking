@@ -25,10 +25,11 @@
     --accent: #cf4a69;
     --success: #1f7a55;
     --danger: #b3423c;
-    /* themesberg/glass-ui 式玻璃：低透明度底色 + 背景模糊 + 极细亮边和内高光 */
-    --sheet-bg: linear-gradient(180deg, rgba(255, 255, 255, .36) 0%, rgba(255, 255, 255, .22) 100%);
-    --glass-border: rgba(255, 255, 255, .62);
-    --glass-blur: blur(22px) saturate(160%);
+    /* 真正的液态玻璃由原生层 LiquidGlass(AGSL SDF 折射) 绘制，WebView 保持全透明：
+       这里再叠一层 backdrop-filter / 半透明渐变，会把折射结果糊掉并产生双份高光。 */
+    --sheet-bg: transparent;
+    --glass-border: transparent;
+    --glass-blur: none;
     --mask-bg: rgba(255, 255, 255, .86);
     --card-bg: #ffffff;
     --soft-bg: rgba(255, 255, 255, .72);
@@ -36,8 +37,7 @@
     --primary-fg: #ffffff;
     --primary-hover: #2c2e33;
     --focus-ring: rgba(23, 24, 26, .22);
-    --sheet-shadow: 0 20px 44px rgba(17, 18, 20, .20), 0 2px 8px rgba(17, 18, 20, .06),
-      inset 0 1px 0 rgba(255, 255, 255, .62), inset 0 -1px 0 rgba(255, 255, 255, .18);
+    --sheet-shadow: none;
     --pico-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
     --pico-font-size: 100%;
     --pico-line-height: 1.45;
@@ -76,8 +76,8 @@
     --accent: #dd7f95;
     --success: #6cc59b;
     --danger: #e0766f;
-    --sheet-bg: linear-gradient(180deg, rgba(32, 34, 39, .40) 0%, rgba(16, 17, 20, .26) 100%);
-    --glass-border: rgba(255, 255, 255, .15);
+    --sheet-bg: transparent;
+    --glass-border: transparent;
     --mask-bg: rgba(18, 19, 22, .90);
     --card-bg: #24262b;
     --soft-bg: rgba(255, 255, 255, .07);
@@ -85,8 +85,7 @@
     --primary-fg: #141517;
     --primary-hover: #d8d7d3;
     --focus-ring: rgba(255, 255, 255, .28);
-    --sheet-shadow: 0 20px 46px rgba(0, 0, 0, .42), 0 2px 8px rgba(0, 0, 0, .22),
-      inset 0 1px 0 rgba(255, 255, 255, .20), inset 0 -1px 0 rgba(255, 255, 255, .04);
+    --sheet-shadow: none;
   }
 
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -108,11 +107,10 @@
   .sheet {
     position: relative; width: 100%; height: 100%; overflow: hidden;
     border-radius: clamp(16px, 5vh, 28px);
-    background: var(--sheet-bg);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-border);
-    box-shadow: var(--sheet-shadow);
+    background: transparent;
+    /* 玻璃效果由原生层按 SDF 法线折射背景生成，DOM 不再做 backdrop-filter */
+    border: 0;
+    box-shadow: none;
     color: var(--ink);
     display: flex; align-items: center; justify-content: center;
     transition: color .2s ease, border-color .2s ease, box-shadow .2s ease;
@@ -127,11 +125,9 @@
   .brand-canvas {
     position: relative; width: 100%; height: 100%; overflow: hidden;
     border-radius: clamp(16px, 5vh, 28px);
-    background: var(--sheet-bg);
-    -webkit-backdrop-filter: var(--glass-blur);
-    backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--glass-border);
-    box-shadow: var(--sheet-shadow);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
   }
   .brand-layer {
     position: absolute; inset: 0; z-index: 40; pointer-events: none;

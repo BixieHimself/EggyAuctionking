@@ -231,34 +231,48 @@ public class NewImagePanelView extends View {
             canvas.drawRect(panelRect, bgPaint);
         }
 
-        // 右侧 2/3：图片 5% 模糊 + 35% 不透明无色玻璃层
-        Bitmap bb = blurredBitmap;
-        if (bb != null && !bb.isRecycled()) {
-            canvas.save();
-            canvas.clipRect(splitX, panelRect.top, panelRect.right, panelRect.bottom);
-            canvas.drawBitmap(bb, null, dst, paint);
-            canvas.restore();
-        }
-        // 右侧 2/3 玻璃：沿用约 35% 的透光底色，但用极轻的上下渐变和 1px 亮边代替一块死白，
-        // 这是 Apple / Windows Acrylic 一类玻璃最关键的“一点点偏差”。
-        int glassTop = light ? Color.argb(104, 255, 255, 255) : Color.argb(105, 30, 31, 35);
-        int glassBottom = light ? Color.argb(74, 255, 255, 255) : Color.argb(75, 14, 15, 18);
-        bgPaint.setShader(new LinearGradient(0f, panelRect.top, 0f, panelRect.bottom,
-                glassTop, glassBottom, Shader.TileMode.CLAMP));
-        canvas.drawRect(splitX, panelRect.top, panelRect.right, panelRect.bottom, bgPaint);
-        bgPaint.setShader(null);
-
+        // 右侧 2/3 玻璃：真正的液态玻璃，不是一块盖在背景上的半透明白膜。
+        // 按 NEORUAA/Glasmio 从 iOS 27 QuartzCore AIR 复原的 AGSL 做 SDF 折射：
+        // 形状法线折弯背景采样坐标（边缘最强、中心归零）+ 7 段光谱色散 +
+        // vibrancy + 随法线变化的 key/fill 边缘高光，见 LiquidGlass.java。
+        // 玻璃形状取整块面板（与上面的圆角裁剪完全一致），绘制时再裁到右侧 2/3；
+        // 分界线处在 SDF 深层内部（位移已归零），左 1/3 原图与玻璃自然衔接，
+        // 不会像伪玻璃那样出现一条突兀的亮边。
         float density = getResources().getDisplayMetrics().density;
         float hairline = Math.max(1f, density);
-        // 顶部内侧高光与左右分界处的极细亮边
-        bgPaint.setStyle(Paint.Style.STROKE);
-        bgPaint.setStrokeWidth(hairline);
-        bgPaint.setColor(light ? Color.argb(150, 255, 255, 255) : Color.argb(58, 255, 255, 255));
-        canvas.drawLine(splitX + cornerRadius * 0.25f, panelRect.top + hairline * 0.5f,
-                panelRect.right - cornerRadius * 0.25f, panelRect.top + hairline * 0.5f, bgPaint);
-        bgPaint.setColor(light ? Color.argb(52, 255, 255, 255) : Color.argb(26, 255, 255, 255));
-        canvas.drawLine(splitX, panelRect.top + cornerRadius * 0.35f,
-                splitX, panelRect.bottom - cornerRadius * 0.35f, bgPaint);
+        Paint liquid = (b != null && !b.isRecycled())
+                ? LiquidGlass.paint(b, dst, panelRect, cornerRadius, light, density) : null;
+        if (liquid != null) {
+            canvas.save();
+            canvas.clipRect(splitX, panelRect.top, panelRect.right, panelRect.bottom);
+            canvas.drawRoundRect(panelRect, cornerRadius, cornerRadius, liquid);
+            canvas.restore();
+        } else {
+            // API < 33（或 AGSL 构造失败）回退：RuntimeShader 需要 API 33，
+            // 此时保留原来的模糊 + 半透明渐变伪玻璃，保证登录页仍可读。
+            Bitmap bb = blurredBitmap;
+            if (bb != null && !bb.isRecycled()) {
+                canvas.save();
+                canvas.clipRect(splitX, panelRect.top, panelRect.right, panelRect.bottom);
+                canvas.drawBitmap(bb, null, dst, paint);
+                canvas.restore();
+            }
+            int glassTop = light ? Color.argb(104, 255, 255, 255) : Color.argb(105, 30, 31, 35);
+            int glassBottom = light ? Color.argb(74, 255, 255, 255) : Color.argb(75, 14, 15, 18);
+            bgPaint.setShader(new LinearGradient(0f, panelRect.top, 0f, panelRect.bottom,
+                    glassTop, glassBottom, Shader.TileMode.CLAMP));
+            canvas.drawRect(splitX, panelRect.top, panelRect.right, panelRect.bottom, bgPaint);
+            bgPaint.setShader(null);
+            // 回退态才画这些手工亮边；真液态玻璃的高光由 AGSL 按 SDF 法线生成。
+            bgPaint.setStyle(Paint.Style.STROKE);
+            bgPaint.setStrokeWidth(hairline);
+            bgPaint.setColor(light ? Color.argb(150, 255, 255, 255) : Color.argb(58, 255, 255, 255));
+            canvas.drawLine(splitX + cornerRadius * 0.25f, panelRect.top + hairline * 0.5f,
+                    panelRect.right - cornerRadius * 0.25f, panelRect.top + hairline * 0.5f, bgPaint);
+            bgPaint.setColor(light ? Color.argb(52, 255, 255, 255) : Color.argb(26, 255, 255, 255));
+            canvas.drawLine(splitX, panelRect.top + cornerRadius * 0.35f,
+                    splitX, panelRect.bottom - cornerRadius * 0.35f, bgPaint);
+        }
         canvas.restore();
 
         // 整块面板外沿的 1px 玻璃边
