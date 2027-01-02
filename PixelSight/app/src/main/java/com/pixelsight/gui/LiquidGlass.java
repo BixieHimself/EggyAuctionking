@@ -45,6 +45,7 @@ public final class LiquidGlass {
             "uniform float amount;\n" +
             "uniform float chromatic;\n" +
             "uniform float edgeDensity;\n" +
+            "uniform float blurRadius;\n" +
             "uniform float tint;\n" +
             "uniform float dark;\n" +
             "\n" +
@@ -89,6 +90,23 @@ public final class LiquidGlass {
             "    return -amount * (1.0 - clamp(sqrt(u * (2.0 - u)), 0.0, 1.0));\n" +
             "}\n" +
             "\n" +
+            "// Blur.kt / ProgressiveBackdropBlur / GlassDiffusion: 材质基底必须是化开的背景，\n" +
+            "// 只做 SDF 折射会让中心位移归零后原样透传，看起来就是一块纯透明玻璃。\n" +
+            "// 12 tap 黄金角螺旋近似高斯，中心也保留磨砂厚度。\n" +
+            "float3 blurSample(float2 c, float radius) {\n" +
+            "    float3 sum = float3(0.0);\n" +
+            "    float total = 0.0;\n" +
+            "    for (int i = 0; i < 12; ++i) {\n" +
+            "        float t = (float(i) + 0.5) / 12.0;\n" +
+            "        float ang = t * 31.41592653589793;\n" +
+            "        float r = sqrt(t) * radius;\n" +
+            "        float w = 1.0 - 0.5 * t;\n" +
+            "        sum += content.eval(c + float2(cos(ang), sin(ang)) * r).rgb * w;\n" +
+            "        total += w;\n" +
+            "    }\n" +
+            "    return sum / total;\n" +
+            "}\n" +
+            "\n" +
             "// NativeGlassSpectralFunctions: 7 段加权光谱采样（不透明背景可直除，无需 premul 洗牌）\n" +
             "half3 aberrate(float2 coordinate, float2 delta) {\n" +
             "    float3 result = float3(0.0);\n" +
@@ -110,28 +128,35 @@ public final class LiquidGlass {
             "    if (sd > 0.0) return half4(0.0, 0.0, 0.0, 0.0);\n" +
             "    float2 n = field.yz;\n" +
             "    float2 disp = n * glassDisplacement(sd);\n" +
-            "    // Lens.kt: customGlassChromaticVector，色散沿折射位移并带象限交叉项\n" +
+            "    float2 at = coordinate + disp;\n" +
+            "    // ① 材质基底：模糊/漫射后的背景，中心也有厚度，不再是纯透明\n" +
+            "    float3 base = blurSample(at, blurRadius);\n" +
+            "    // ② 7 段光谱色散只混在靠边折射带（中心位移归零，无需色差）\n" +
             "    float2 halfExtent = size * 0.5;\n" +
             "    float2 point = p - halfExtent;\n" +
             "    float crossTerm = clamp(point.x * point.y /\n" +
             "        max(halfExtent.x * halfExtent.y, 0.0001), -1.0, 1.0);\n" +
             "    float2 delta = disp * crossTerm * chromatic / max(amount, 0.001);\n" +
-            "    half3 rgb = aberrate(coordinate + disp, delta);\n" +
-            "    // Vibrancy: 轻微提饱和，玻璃后面比原背景更鲜活\n" +
-            "    float luma = dot(rgb, half3(0.2126, 0.7152, 0.0722));\n" +
-            "    rgb = mix(half3(luma, luma, luma), rgb, 1.12);\n" +
-            "    // 材质 tint：浅色乳白 / 深色烟灰\n" +
-            "    half3 tintColor = dark > 0.5 ? half3(0.10, 0.105, 0.115) : half3(1.0, 1.0, 1.0);\n" +
+            "    float edgeBand = 1.0 - smoothstep(0.0, height * 2.0, -sd);\n" +
+            "    float3 rgb = mix(base, float3(aberrate(at, delta)), edgeBand * 0.55);\n" +
+            "    // ③ Vibrancy：玻璃后面比原背景更鲜活\n" +
+            "    float luma = dot(rgb, float3(0.2126, 0.7152, 0.0722));\n" +
+            "    rgb = mix(float3(luma, luma, luma), rgb, 1.18);\n" +
+            "    // ④ 材质 tint：浅色乳白偏冷 / 深色烟灰\n" +
+            "    float3 tintColor = dark > 0.5 ? float3(0.10, 0.105, 0.115) : float3(0.97, 0.98, 1.0);\n" +
             "    rgb = mix(rgb, tintColor, tint);\n" +
-            "    // NativeGlassEdges.kt: 靠边的 key/fill 定向高光，随法线变化\n" +
+            "    // ⑤ NavigationInnerShadows：靠边内侧暗化，玻璃有厚度而不是贴纸\n" +
+            "    float inner = 1.0 - smoothstep(0.0, 6.0 * edgeDensity, -sd);\n" +
+            "    rgb *= 1.0 - inner * (dark > 0.5 ? 0.22 : 0.10);\n" +
+            "    // ⑥ NativeGlassEdges：key/fill 定向边缘高光，随法线变化\n" +
             "    float density = max(edgeDensity, 0.0001);\n" +
             "    float strip = 0.5333333333333333 * density;\n" +
             "    float edge = 1.0 - smoothstep(0.0, strip * 3.0, -sd);\n" +
             "    float key = max(dot(n, normalize(float2(-0.6, -0.8))), 0.0);\n" +
             "    float fill = max(dot(n, normalize(float2(0.6, 0.8))), 0.0);\n" +
-            "    float rim = edge * (0.35 * key + 0.18 * fill) * (dark > 0.5 ? 0.55 : 0.9);\n" +
-            "    rgb += half3(rim, rim, rim);\n" +
-            "    return half4(clamp(rgb, half3(0.0), half3(1.0)), 1.0);\n" +
+            "    float rim = edge * (0.62 * key + 0.30 * fill) * (dark > 0.5 ? 0.65 : 1.0);\n" +
+            "    rgb += float3(rim, rim, rim);\n" +
+            "    return half4(clamp(half3(rgb), half3(0.0), half3(1.0)), 1.0);\n" +
             "}\n";
 
     /**
@@ -162,7 +187,8 @@ public final class LiquidGlass {
             shader.setFloatUniform("amount", 20f * density);
             shader.setFloatUniform("chromatic", 7f * density);
             shader.setFloatUniform("edgeDensity", density);
-            shader.setFloatUniform("tint", light ? 0.10f : 0.14f);
+            shader.setFloatUniform("blurRadius", 4.5f * density);
+            shader.setFloatUniform("tint", light ? 0.16f : 0.22f);
             shader.setFloatUniform("dark", light ? 0f : 1f);
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
             p.setShader(shader);
